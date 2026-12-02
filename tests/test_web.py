@@ -1,0 +1,104 @@
+import json
+import threading
+import urllib.error
+import urllib.request
+
+import pytest
+from PIL import Image, ImageDraw
+
+from pii_scrubber import image_redact
+from pii_scrubber.web import make_server, safe_name
+
+
+@pytest.fixture()
+def server():
+    srv, workdir = make_server(0)
+    t = threading.Thread(target=srv.serve_forever, daemon=True)
+    t.start()
+    yield f"http://127.0.0.1:{srv.server_address[1]}", srv
+    srv.shutdown()
+    srv.server_close()
+
+
+def post(base, name, data, headers=None):
+    h = {"X-Filename": name, "X-Use-Ner": "0"}
+    h.update(headers or {})
+    req = urllib.request.Request(base + "/api/redact", data=data, headers=h, method="POST")
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read())
+
+
+def test_safe_name_strips_paths():
+    assert safe_name("../../etc/passwd") == "passwd"
+    assert safe_name("a%2Fb.txt") == "b.txt"
+    assert safe_name("") == "upload"
+
+
+def test_index_served(server):
+    base, _ = server
+    html = urllib.request.urlopen(base + "/").read().decode()
+    assert "Drop files here" in html
+
+
+def test_redact_text_and_download(server):
+    base, _ = server
+    code, res = post(base, "note.txt", b"Mail me at jane.doe@example.com please")
+    assert code == 200 and res["counts"] == {"EMAIL": 1}
+    body = urllib.request.urlopen(f"{base}/files/{res['id']}").read().decode()
+    assert "jane.doe@example.com" not in body and "[EMAIL]" in body
+    assert "jane.doe" not in res["preview"]
+
+
+def test_unsupported_type_rejected(server):
+    base, _ = server
+    code, res = post(base, "evil.exe", b"MZ")
+    assert code == 422 and "supported" in res["error"]
+
+
+def test_empty_and_missing_header(server):
+    base, _ = server
+    assert post(base, "a.txt", b"")[0] in (400, 422)
+    req = urllib.request.Request(base + "/api/redact", data=b"x", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(req)
+    assert e.value.code == 400
+
+
+def test_foreign_host_and_origin_blocked(server):
+    base, _ = server
+    for hdr in ({"Host": "evil.example.com"}, {"Origin": "https://evil.example.com"}):
+        req = urllib.request.Request(base + "/", headers=hdr)
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req)
+        assert e.value.code == 403
+
+
+def test_bad_job_id_404(server):
+    base, _ = server
+    with pytest.raises(urllib.error.HTTPError) as e:
+        urllib.request.urlopen(base + "/files/../../etc/passwd")
+    assert e.value.code in (403, 404)
+
+
+def test_image_redaction_boxes_pii(tmp_path, monkeypatch):
+    """OCR is mocked (Tesseract isn't required to test the box logic)."""
+    img = Image.new("RGB", (300, 60), "white")
+    ImageDraw.Draw(img).rectangle([10, 10, 140, 40], fill="red")  # stands in for the email
+    src, out = tmp_path / "s.png", tmp_path / "o.png"
+    img.save(src)
+
+    def fake(_bytes):
+        return [
+            {"text": "Mail", "left": 150, "top": 10, "width": 30, "height": 30, "block_num": 1, "line_num": 1},
+            {"text": "jane.doe@example.com", "left": 10, "top": 10, "width": 130, "height": 30, "block_num": 1, "line_num": 2},
+        ]
+
+    monkeypatch.setattr("pii_scrubber.ocr.ocr_words_with_boxes", fake)
+    n = image_redact.redact_image(src, out, use_ner=False)
+    assert n == 1
+    res = Image.open(out).convert("RGB")
+    assert res.getpixel((70, 25)) == (0, 0, 0)       # PII covered
+    assert res.getpixel((290, 55)) == (255, 255, 255)  # rest untouched

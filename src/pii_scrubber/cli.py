@@ -169,6 +169,19 @@ def _menu_redact() -> None:
 
 
 @main.command()
+@click.option("--port", default=8765, show_default=True, help="Local port to listen on.")
+@click.option("--no-browser", is_flag=True, help="Don't open the browser automatically.")
+def web(port: int, no_browser: bool) -> None:
+    """Open a drag-and-drop page in your browser to scrub files.
+
+    Runs only on this computer (127.0.0.1) - nothing is uploaded anywhere.
+    """
+    from .web import serve
+
+    serve(port=port, open_browser=not no_browser)
+
+
+@main.command()
 @click.pass_context
 def menu(ctx: click.Context) -> None:
     """Interactive "PII - Scrubber" menu - pick an action instead of

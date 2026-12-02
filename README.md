@@ -52,6 +52,11 @@ pip install -e ".[dev]"
 python -m spacy download en_core_web_sm
 ```
 
+Prefer a point-and-click interface? Run `pii-scrubber web` - it opens a
+page in your browser where you drag & drop (or click to choose) documents
+and images, then download the redacted copies. See
+[Web interface](#web-interface).
+
 Then, from the command line:
 
 ```bash
@@ -86,6 +91,20 @@ pii-scrubber                              # (no command) also launches the menu
 
 See [docs/USAGE_WALKTHROUGH.md](https://github.com/CharleyRutledge/pii-scrubber/blob/main/docs/USAGE_WALKTHROUGH.md) for a full
 recorded walkthrough of these commands against a real file.
+
+#### Web interface
+
+```bash
+pii-scrubber web            # opens http://127.0.0.1:8765 in your browser
+pii-scrubber web --port 9000 --no-browser
+```
+
+Drag files onto the page (or click it to pick them), and each one is
+redacted in its original format with a per-type count, a preview, and a
+download button. Images (`.png .jpg .jpeg .webp .bmp .tif .tiff`) are OCR'd
+and PII is covered with black boxes (needs the `ocr` extra + Tesseract).
+The server binds to `127.0.0.1` only, rejects non-local `Host`/`Origin`
+headers, caps uploads at 50 MB, and deletes its temp files on exit.
 
 #### `pii-scrubber menu`
 
@@ -146,7 +165,7 @@ result = scrub_file("contract.docx")
 ```
 
 Supported file types via `scrub_file`: `.txt`, `.md`, `.html`/`.htm`, `.pdf`,
-`.docx`, `.csv`, `.json`.
+`.docx`, `.csv`, `.json`, plus images (`.png`, `.jpg`, `.webp`, ... via OCR).
 
 ### Format-preserving redaction
 

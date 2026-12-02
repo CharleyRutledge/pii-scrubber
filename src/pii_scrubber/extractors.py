@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from .html_tools import extract_html_text
+from .image_redact import IMAGE_SUFFIXES
 
 _TEXT_SUFFIXES = {".txt", ".md"}
 _HTML_SUFFIXES = {".html", ".htm"}
@@ -20,6 +21,10 @@ def extract_text(path: str | Path) -> str:
         return extract_html_text(path.read_text(encoding="utf-8"))
     if suffix == ".pdf":
         return _extract_pdf(path)
+    if suffix in IMAGE_SUFFIXES:
+        from .ocr import ocr_image_bytes
+
+        return ocr_image_bytes(path.read_bytes())
     if suffix == ".docx":
         return _extract_docx(path)
     if suffix == ".csv":

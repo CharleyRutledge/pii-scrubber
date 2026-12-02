@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .core import scrub
 from .html_tools import split_html_segments
+from .image_redact import IMAGE_SUFFIXES, redact_image
 from .open_file import open_with_default_app
 
 
@@ -66,6 +67,8 @@ def redact_file(
         _redact_json(path, output_path, _scrub)
     elif suffix == ".pdf":
         _redact_pdf(path, output_path, use_ner, ner_model, ner_labels, ocr)
+    elif suffix in IMAGE_SUFFIXES:
+        redact_image(path, output_path, use_ner=use_ner)
     else:
         raise ValueError(f"Unsupported file type: {suffix}")
 

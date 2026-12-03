@@ -8,7 +8,7 @@ report it privately rather than in a public issue - a public report is a
 roadmap for exactly what a document leaks.
 
 Use GitHub's [private vulnerability reporting](https://github.com/CharleyRutledge/pii-scrubber/security/advisories/new)
-for this repo, or open an issue that describes the *category* of the gap
+for this repo, or [open an issue](https://github.com/CharleyRutledge/pii-scrubber/issues/new) that describes the *category* of the gap
 (e.g. "UK phone numbers aren't matched", "EXIF GPS data in JPEGs isn't
 stripped") without attaching real documents or real PII values.
 

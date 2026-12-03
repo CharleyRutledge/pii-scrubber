@@ -132,7 +132,7 @@ fails validation, bump the version again rather than trying to reuse it.
 
 ## Reporting a missed detection
 
-If you find real PII the tool fails to catch, please don't post the
+Open an [issue](https://github.com/CharleyRutledge/pii-scrubber/issues/new) for anything that goes wrong. If you find real PII the tool fails to catch, please don't post the
 document or the exact PII value in a public issue. Describe the *shape*
 of what was missed (e.g. "UK National Insurance numbers aren't detected")
 and, if possible, a synthetic/fake example that reproduces it.

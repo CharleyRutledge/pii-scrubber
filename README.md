@@ -59,6 +59,6 @@ Pass `use_ner=False` to skip name detection.
 
 - [What is detected, and known limitations](https://github.com/CharleyRutledge/pii-scrubber/blob/main/docs/REFERENCE.md)
 - [Command-line walkthrough](https://github.com/CharleyRutledge/pii-scrubber/blob/main/docs/USAGE_WALKTHROUGH.md) · [Changelog](https://github.com/CharleyRutledge/pii-scrubber/blob/main/CHANGELOG.md)
-- Contributing: [CONTRIBUTING.md](https://github.com/CharleyRutledge/pii-scrubber/blob/main/CONTRIBUTING.md) (`pip install -e ".[dev]"`, then `pytest`). Missed a detection? See [SECURITY.md](https://github.com/CharleyRutledge/pii-scrubber/blob/main/SECURITY.md) and don't post real PII.
+- Contributing: [CONTRIBUTING.md](https://github.com/CharleyRutledge/pii-scrubber/blob/main/CONTRIBUTING.md) (`pip install -e ".[dev]"`, then `pytest`). Found a problem or missed detection? [Open an issue](https://github.com/CharleyRutledge/pii-scrubber/issues/new) (describe it with fake data, never real PII).
 
 [MIT license](https://github.com/CharleyRutledge/pii-scrubber/blob/main/LICENSE)

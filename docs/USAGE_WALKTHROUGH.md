@@ -4,7 +4,7 @@ This walkthrough is generated directly from a real, passing run of the CLI (see 
 
 ![demo](assets/demo.gif)
 
-The easiest way to use pii-scrubber is the drag-and-drop page: run `pii-scrubber` and drop your files onto it. This walkthrough covers the command line for scripting; see the [README](../README.md#web-interface).
+The easiest way to use pii-scrubber is the drag-and-drop page: run `pii-scrubber` and drop your files onto it. This walkthrough covers the command line for scripting; see the [README](../README.md#quick-start).
 
 ## 1. See what the CLI offers.
 

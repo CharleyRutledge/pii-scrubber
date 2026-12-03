@@ -300,7 +300,7 @@ def _render_markdown(steps: list[_Step]) -> str:
         "",
         "The easiest way to use pii-scrubber is the drag-and-drop page: run "
         "`pii-scrubber` and drop your files onto it. This walkthrough covers the "
-        "command line for scripting; see the [README](../README.md#web-interface).",
+        "command line for scripting; see the [README](../README.md#quick-start).",
         "",
     ]
     for i, step in enumerate(steps, start=1):

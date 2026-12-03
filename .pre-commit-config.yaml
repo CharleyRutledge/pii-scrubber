@@ -1,0 +1,19 @@
+# Install once:  pip install pre-commit && pre-commit install --install-hooks -t pre-commit -t commit-msg
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.16.9
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+  - repo: local
+    hooks:
+      - id: no-comments
+        name: no comments in Python code (auto-removes)
+        entry: python tools/check_comments.py --fix
+        language: system
+        types: [python]
+      - id: no-ai-attribution
+        name: no AI attribution in commit message
+        entry: python tools/check_commits.py --message
+        language: system
+        stages: [commit-msg]

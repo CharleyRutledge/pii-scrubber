@@ -8,11 +8,6 @@ def test_allcaps_name_recognized_via_casing_normalization():
 
 
 def test_common_tech_terms_not_flagged_as_pii():
-    # Regression: found by testing against a real technical resume, where a
-    # dense skills list of framework/tool names got massively over-redacted
-    # (25 PERSON + 17 ORGANIZATION matches on one document) because these
-    # capitalized, proper-noun-shaped words look like names to a generic
-    # NER model. See src/pii_scrubber/nonpii_terms.py.
     text = (
         "Skills: Docker, Git, JSON, jQuery, Node.js, Jira, HTML5, XML, "
         "GraphQL, TypeScript, MongoDB, Kubernetes."

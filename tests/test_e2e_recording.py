@@ -17,9 +17,6 @@ import record_demo  # noqa: E402
 
 @pytest.fixture(scope="module")
 def demo_result(tmp_path_factory):
-    # Shared across this file's tests: the recorder spawns several fresh
-    # Python subprocesses (each loading spaCy) plus GIF rendering, so it's
-    # expensive enough to be worth running once rather than per-test.
     return record_demo.generate(tmp_path_factory.mktemp("demo"))
 
 
@@ -35,8 +32,6 @@ def test_recorder_produces_valid_multi_frame_gif(demo_result):
 def test_recorder_doc_reflects_real_redaction(demo_result):
     doc_text = demo_result["doc_path"].read_text(encoding="utf-8")
 
-    # The doc must show the tool actually redacting the fixture's PII -
-    # not a hand-written claim that it works.
     assert "[EMAIL]" in doc_text
     assert "[SSN]" in doc_text
     assert "jane.doe@example.com" not in doc_text

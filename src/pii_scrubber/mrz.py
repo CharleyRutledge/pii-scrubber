@@ -37,11 +37,6 @@ def _check_digit_matches(field: str, digit_char: str) -> bool:
     return _mrz_check_digit(field) == int(digit_char)
 
 
-# TD3 (passport) MRZ: two 44-character lines.
-# Line 1: "P" + subtype + 3-letter issuing country + name field.
-# Line 2: passport number(9) + check(1) + nationality(3) + DOB(6) + check(1)
-#         + sex(1) + expiry(6) + check(1) + personal number(14) + check(1)
-#         + composite check(1).
 _MRZ_LINE1 = re.compile(r"^P[A-Z<][A-Z<]{3}[A-Z<]{39}$")
 _MRZ_LINE2 = re.compile(r"^[A-Z0-9<]{9}[0-9]([A-Z<]{3})(\d{6})(\d)([MF<])(\d{6})(\d)([A-Z0-9<]{14})([0-9<])(\d)$")
 

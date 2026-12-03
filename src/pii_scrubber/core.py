@@ -114,6 +114,22 @@ def _redact(text: str, matches: list[EntityMatch]) -> str:
     return "".join(out)
 
 
+_CHUNK_CHARS = 60_000
+
+
+def _chunk_ranges(text: str) -> list[tuple[int, int]]:
+    ranges, start, n = [], 0, len(text)
+    while start < n:
+        end = min(start + _CHUNK_CHARS, n)
+        if end < n:
+            nl = text.rfind("\n", start, end)
+            if nl > start:
+                end = nl + 1
+        ranges.append((start, end))
+        start = end
+    return ranges
+
+
 def scrub(
     text: str,
     use_ner: bool = True,
@@ -121,6 +137,25 @@ def scrub(
     ner_labels: set[str] | None = None,
 ) -> ScrubResult:
     """Scrub PII from a text string, returning redacted text and found entities."""
+    if len(text) > _CHUNK_CHARS * 1.5:
+        parts, entities = [], []
+        for start, end in _chunk_ranges(text):
+            r = _scrub_chunk(text[start:end], use_ner, ner_model, ner_labels)
+            parts.append(r.text)
+            entities += [
+                EntityMatch(e.label, e.text, e.start + start, e.end + start, e.source)
+                for e in r.entities
+            ]
+        return ScrubResult(text="".join(parts), entities=entities)
+    return _scrub_chunk(text, use_ner, ner_model, ner_labels)
+
+
+def _scrub_chunk(
+    text: str,
+    use_ner: bool,
+    ner_model: str,
+    ner_labels: set[str] | None,
+) -> ScrubResult:
     matches = find_regex_matches(text)
     if use_ner:
         matches += find_ner_matches(text, model_name=ner_model, labels=ner_labels)

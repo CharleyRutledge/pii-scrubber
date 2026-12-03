@@ -1,9 +1,6 @@
-from pii_scrubber.mrz import find_passport_matches
 from pii_scrubber.core import scrub
+from pii_scrubber.mrz import find_passport_matches
 
-# The official ICAO 9303 published worked example (Part 4, App A) - not a
-# real person's passport, used throughout the industry as the canonical
-# test vector for MRZ parsers.
 _ICAO_LINE1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
 _ICAO_LINE2 = "L898902C36UTO7408122F1204159ZE184226B<<<<<10"
 _ICAO_MRZ = f"{_ICAO_LINE1}\n{_ICAO_LINE2}"
@@ -38,7 +35,6 @@ def test_rejects_normal_prose():
 
 
 def test_ignores_lines_of_wrong_length():
-    # One line 44 chars, the other not - must not partial-match.
     assert find_passport_matches(f"{_ICAO_LINE1}\nshort line") == []
 
 

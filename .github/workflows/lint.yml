@@ -1,0 +1,30 @@
+name: lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Lint (syntax errors, unused code, bugs, security)
+        run: |
+          python -m pip install ruff
+          ruff check src tests tools
+
+      - name: No comments in the code
+        run: python tools/check_comments.py
+
+      - name: No AI attribution in commits
+        if: github.event_name == 'pull_request'
+        run: python tools/check_commits.py "origin/${{ github.base_ref }}..HEAD"

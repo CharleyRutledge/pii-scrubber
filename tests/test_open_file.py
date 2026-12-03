@@ -5,8 +5,6 @@ monkeypatched so these are safe to run anywhere, including CI.
 
 import sys
 
-import pytest
-
 from pii_scrubber.open_file import open_with_default_app
 
 

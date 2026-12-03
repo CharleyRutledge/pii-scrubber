@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 - 2026-12-03
+
+- **Web UI:** `pii-scrubber` (no arguments) / `pii-scrubber web` opens a local drag-and-drop page. Click-to-choose or drop multiple files; per-file counts, preview, download.
+- **One-step install:** PDF, DOCX and image OCR are now default dependencies (`[all]`/`[ocr]` kept as aliases). OCR switched from Tesseract to bundled RapidOCR - no system install. The spaCy model is downloaded automatically on first run, falling back to rules-only detection with a notice if that isn't possible.
+- **Images:** standalone image redaction (PNG/JPG/WEBP/BMP/TIFF/GIF). Large images are OCR'd in full-resolution tiles plus a downscaled pass; output keeps the original resolution. EXIF rotation handled; metadata stripped.
+- **PDF:** OCR on by default; PII inside embedded/scanned images is boxed precisely instead of blacking out the whole image.
+- **Large inputs:** text is scrubbed in line-aligned chunks (previously super-linear); oversize image uploads are auto-fit in the browser; friendly errors for corrupt/binary files.
+- **Removed** the path-based `upload`, `list` and `menu` commands and the `~/.pii-scrubber` local storage; drag-and-drop replaces them. `scrub` / `redact` / `doctor` remain for scripting.
+- **Python 3.10+** is now required (the code already used 3.10 syntax; 3.9 never actually worked).
+- `redact_file(..., stats={})` collects per-label counts.
+
+
 This documents what pii-scrubber actually covers today, how that coverage
 was verified, and what's explicitly still missing. It isn't a
 version-by-version release log (see `git log` for that) - it's a status

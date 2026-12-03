@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pii-scrubber"
-version = "0.2.0"
+version = "0.3.0"
 description = "Scrub personally identifiable information from documents using regex rules and spaCy NER."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Charley Rutledge" }]
@@ -21,7 +21,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -32,6 +31,14 @@ classifiers = [
 dependencies = [
     "spacy>=3.7,<4.0",
     "click>=8.0",
+    # Everything below used to be optional extras. They're default now so
+    # `pip install pii-scrubber` is the whole setup (PDF, DOCX, image OCR).
+    "pymupdf>=1.24",
+    "python-docx>=1.1",
+    "Pillow>=10.0",
+    "numpy",
+    "rapidocr>=3.0",
+    "onnxruntime>=1.17",
 ]
 
 [project.urls]
@@ -44,13 +51,12 @@ Changelog = "https://github.com/CharleyRutledge/pii-scrubber/blob/main/CHANGELOG
 pii-scrubber = "pii_scrubber.cli:main"
 
 [project.optional-dependencies]
-pdf = ["pymupdf>=1.24"]
-docx = ["python-docx>=1.1"]
-ocr = ["pytesseract>=0.3", "Pillow>=10.0"]
-# `all` and `dev` reference the smaller extras rather than re-listing their
-# packages, so a version bump in one place can't silently drift out of sync.
-all = ["pii-scrubber[pdf,docx,ocr]"]
-dev = ["pii-scrubber[all]", "pytest>=7.4", "pytest-cov>=4.1", "Faker>=20.0"]
+# Kept as no-op aliases so existing `pip install "pii-scrubber[all]"` commands still work.
+pdf = []
+docx = []
+ocr = []
+all = []
+dev = ["pytest>=7.4", "pytest-cov>=4.1", "Faker>=20.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -60,10 +66,26 @@ testpaths = ["tests"]
 
 [tool.coverage.run]
 source = ["pii_scrubber"]
-# ocr.py needs a system Tesseract install that isn't available in CI, so it
-# can't be meaningfully unit-tested here; excluded so it doesn't drag the
-# reported number down for code we intentionally can't exercise.
+# ocr.py needs the OCR models/engine and is exercised by a separate
+# end-to-end test; excluded so it doesn't drag the unit-test number down.
 omit = ["*/ocr.py"]
 
 [tool.coverage.report]
 show_missing = true
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+# E9 syntax errors  F pyflakes (unused/undefined)  B bugbear  UP py-version upgrades
+# I import order  S bandit security  SIM simplifications
+select = ["E9", "F", "B", "UP", "I", "S", "SIM"]
+ignore = [
+    "B905",  # zip(strict=) - not needed here
+    "S603", "S607",  # we only run our own fixed subprocess commands
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S310", "S105", "S106"]  # asserts, local-server URLs
+"tools/**" = ["S"]

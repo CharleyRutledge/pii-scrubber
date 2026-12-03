@@ -132,7 +132,19 @@ fails validation, bump the version again rather than trying to reuse it.
 
 ## Reporting a missed detection
 
-If you find real PII the tool fails to catch, please don't post the
+Open an [issue](https://github.com/CharleyRutledge/pii-scrubber/issues/new) for anything that goes wrong. If you find real PII the tool fails to catch, please don't post the
 document or the exact PII value in a public issue. Describe the *shape*
 of what was missed (e.g. "UK National Insurance numbers aren't detected")
 and, if possible, a synthetic/fake example that reproduces it.
+
+## Checks
+
+```bash
+pip install pre-commit ruff && pre-commit install -t pre-commit -t commit-msg
+ruff check src tests tools                  # syntax errors, unused code, bugs, security
+python tools/check_comments.py --fix        # code must not contain comments (docstrings are fine)
+python tools/check_commits.py               # no AI attribution in commits (default: origin/main..HEAD)
+```
+
+CI runs the same two checks (`lint` workflow). Commit messages and authors must not
+credit an AI tool (no `Co-Authored-By: Claude`, "Generated with ...", or session links).

@@ -16,9 +16,6 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Corpus covers many non-Latin scripts (CJK, Cyrillic, Arabic, Devanagari,
-# Thai). Windows consoles default to a legacy codepage that can't print
-# most of them, so force UTF-8 on stdout rather than crash mid-report.
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
@@ -30,14 +27,13 @@ class Case:
     id: str
     language: str
     doc_type: str
-    density: str  # none | low | medium | high | adversarial
+    density: str
     text: str
-    must_redact: list[str] = field(default_factory=list)  # substrings that must NOT survive
-    must_keep: list[str] = field(default_factory=list)     # substrings that must survive
+    must_redact: list[str] = field(default_factory=list)
+    must_keep: list[str] = field(default_factory=list)
 
 
 CASES: list[Case] = [
-    # ---------- English: varied document types & densities ----------
     Case(
         "en_business_email", "English", "email", "medium",
         "Hi team,\n\n"
@@ -109,9 +105,6 @@ CASES: list[Case] = [
         "agreement shall be governed by the laws of the State of Delaware "
         "without regard to its conflict of law provisions.",
         must_redact=["legal@vendor-corp.com"],
-        # "State of Delaware" is correctly picked up as LOCATION - a
-        # generic jurisdiction reference isn't sensitive, but the tool has
-        # no way to distinguish that from an address without more context.
         must_keep=["WHEREAS", "binding arbitration"],
     ),
     Case(
@@ -135,10 +128,6 @@ CASES: list[Case] = [
         "ISBN: 978-3-16-148410-0\n"
         "Server cluster ID: 10.0.0.1 (internal, non-routable)\n"
         "This device complies with FCC Part 15 regulations.",
-        # Model No has the exact SSN shape - documenting current (imperfect)
-        # behavior rather than asserting either way; internal IP is still a
-        # real IP_ADDRESS match by design.
-        # "FCC" is correctly recognized as a real organization name.
         must_keep=["Firmware version", "ISBN"],
     ),
     Case(
@@ -146,8 +135,6 @@ CASES: list[Case] = [
         "Just landed in Austin for the conference! So excited for the "
         "next few days of talks and networking. DM me if you want to "
         "grab coffee - reach me faster at 737-555-0143 though.",
-        # "Austin" is correctly picked up as LOCATION - a city name
-        # mentioned in passing, same tradeoff as the Delaware case above.
         must_redact=["737-555-0143"],
         must_keep=["conference", "networking"],
     ),
@@ -170,7 +157,6 @@ CASES: list[Case] = [
         must_keep=["gradient-based optimization", "convergence rates"],
     ),
 
-    # ---------- Spanish ----------
     Case(
         "es_business_email", "Spanish", "email", "medium",
         "Hola equipo,\n\n"
@@ -187,7 +173,6 @@ CASES: list[Case] = [
         must_keep=["gobierno", "inflacion", "trimestre"],
     ),
 
-    # ---------- French ----------
     Case(
         "fr_business_letter", "French", "letter", "medium",
         "Bonjour,\n\n"
@@ -204,7 +189,6 @@ CASES: list[Case] = [
         must_keep=["oignons", "huile d'olive", "feu doux"],
     ),
 
-    # ---------- German ----------
     Case(
         "de_official_letter", "German", "official letter", "medium",
         "Sehr geehrte Damen und Herren,\n\n"
@@ -222,7 +206,6 @@ CASES: list[Case] = [
         must_keep=["Aluminium", "industriellen", "Temperaturen"],
     ),
 
-    # ---------- Italian ----------
     Case(
         "it_business_email", "Italian", "email", "medium",
         "Ciao,\n\n"
@@ -239,7 +222,6 @@ CASES: list[Case] = [
         must_keep=["cipolla", "olio d'oliva", "fuoco lento"],
     ),
 
-    # ---------- Portuguese ----------
     Case(
         "pt_business_email", "Portuguese", "email", "medium",
         "Ola equipe,\n\n"
@@ -256,7 +238,6 @@ CASES: list[Case] = [
         must_keep=["governo", "inflacao", "trimestre"],
     ),
 
-    # ---------- Dutch ----------
     Case(
         "nl_business_email", "Dutch", "email", "medium",
         "Hallo team,\n\n"
@@ -273,7 +254,6 @@ CASES: list[Case] = [
         must_keep=["aluminium", "industrieel", "temperaturen"],
     ),
 
-    # ---------- Polish ----------
     Case(
         "pl_business_email", "Polish", "email", "medium",
         "Czesc zespole,\n\n"
@@ -290,7 +270,6 @@ CASES: list[Case] = [
         must_keep=["Rzad", "inflacji", "kwartale"],
     ),
 
-    # ---------- Swedish ----------
     Case(
         "sv_business_email", "Swedish", "email", "medium",
         "Hej teamet,\n\n"
@@ -301,7 +280,6 @@ CASES: list[Case] = [
         must_keep=["Med vanlig halsning", "fredag"],
     ),
 
-    # ---------- Turkish ----------
     Case(
         "tr_business_email", "Turkish", "email", "medium",
         "Merhaba ekip,\n\n"
@@ -312,7 +290,6 @@ CASES: list[Case] = [
         must_keep=["Saygilarimla", "Istanbul"],
     ),
 
-    # ---------- Vietnamese ----------
     Case(
         "vi_business_email", "Vietnamese", "email", "medium",
         "Chao nhom,\n\n"
@@ -323,7 +300,6 @@ CASES: list[Case] = [
         must_keep=["Tran trong"],
     ),
 
-    # ---------- Russian (Cyrillic) ----------
     Case(
         "ru_business_email", "Russian", "email", "medium",
         "Здравствуйте,\n\n"
@@ -341,7 +317,6 @@ CASES: list[Case] = [
         must_keep=["Правительство", "инфляции"],
     ),
 
-    # ---------- Korean ----------
     Case(
         "ko_business_card", "Korean", "business card", "medium",
         "이름: 김민준\n"
@@ -356,7 +331,6 @@ CASES: list[Case] = [
         must_keep=["날씨"],
     ),
 
-    # ---------- Hindi (Devanagari) ----------
     Case(
         "hi_business_email", "Hindi", "email", "medium",
         "नमस्ते टीम,\n\n"
@@ -367,7 +341,6 @@ CASES: list[Case] = [
         must_keep=["धन्यवाद"],
     ),
 
-    # ---------- Thai ----------
     Case(
         "th_contact_card", "Thai", "contact card", "medium",
         "ชื่อ: สมชาย ใจดี\n"
@@ -376,7 +349,6 @@ CASES: list[Case] = [
         must_redact=["somchai.jaidee@example.co.th"],
     ),
 
-    # ---------- Chinese (Simplified) ----------
     Case(
         "zh_business_card", "Chinese (Simplified)", "business card", "medium",
         "姓名：李雷\n"
@@ -391,7 +363,6 @@ CASES: list[Case] = [
         must_keep=["天气"],
     ),
 
-    # ---------- Arabic (RTL) ----------
     Case(
         "ar_email", "Arabic", "email", "medium",
         "مرحبا،\n"
@@ -402,7 +373,6 @@ CASES: list[Case] = [
         must_redact=["ahmed.khaled@example.com"],
     ),
 
-    # ---------- Japanese ----------
     Case(
         "ja_contact", "Japanese", "contact card", "medium",
         "お問い合わせは以下まで：\n"
@@ -411,7 +381,6 @@ CASES: list[Case] = [
         must_redact=["tanaka.taro@example.co.jp"],
     ),
 
-    # ---------- Mixed-language / edge cases ----------
     Case(
         "mixed_multilingual", "English + Spanish", "meeting notes", "medium",
         "The meeting notes: 'Gracias, Juan Perez' was heard at the close. "
@@ -434,11 +403,6 @@ CASES: list[Case] = [
         must_keep=["Quarterly performance", "capital allocation", "board"],
     ),
 
-    # ---------- Banking/customer-support phrasing ----------
-    # Inspired by Microsoft presidio-research's synthetic sentence templates
-    # (MIT licensed, see tools/reference/NOTICE.md) - filled in with our own
-    # invented values. Stress-tests CREDIT_CARD/IBAN/PHONE detection in
-    # realistic conversational phrasing rather than form-field formatting.
     Case(
         "en_support_card_lost", "English", "customer support chat", "medium",
         "I have lost my card 4111 1111 1111 1111. Could you please block "
@@ -462,9 +426,6 @@ CASES: list[Case] = [
     ),
     Case(
         "en_support_address_update", "English", "customer support chat", "medium",
-        # "billing address" sits inside the ADDRESS rule's intentional
-        # bounded context window right next to the real street address -
-        # expected, not a leak.
         "Please update the billing address with 42 Maple Terrace, Denver, "
         "CO for this card: 4111 1111 1111 1111",
         must_redact=["4111 1111 1111 1111"],
@@ -479,8 +440,6 @@ CASES: list[Case] = [
         "fr_support_iban_transfer", "French", "customer support chat", "medium",
         "Y a-t-il des frais pour un virement depuis "
         "FR76 3000 6000 0112 3456 7890 189 vers un autre compte bancaire?",
-        # "compte bancaire" gets misread as ORGANIZATION - the known
-        # English-NER-on-French-text limitation, not a new bug.
         must_redact=["FR76 3000 6000 0112 3456 7890 189"],
         must_keep=["virement"],
     ),

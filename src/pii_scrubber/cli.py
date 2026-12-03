@@ -15,7 +15,6 @@ from .diagnostics import (
 )
 from .open_file import open_with_default_app
 from .redact import redact_file
-from .workspace import OUTPUTS_DIR, UPLOADS_DIR, import_file, list_workspace_files, output_path_for
 
 
 @click.group(invoke_without_command=True)
@@ -24,10 +23,10 @@ from .workspace import OUTPUTS_DIR, UPLOADS_DIR, import_file, list_workspace_fil
 def main(ctx: click.Context) -> None:
     """Scrub PII from documents, locally, before you paste/upload them elsewhere.
 
-    Run with no command for an interactive menu.
+    Run with no command to open the drag-and-drop page in your browser.
     """
     if ctx.invoked_subcommand is None:
-        ctx.invoke(menu)
+        ctx.invoke(web)
 
 
 def _run_scrub(path: str, no_ner: bool, output: str | None, open_after: bool) -> None:
@@ -46,7 +45,7 @@ def _run_scrub(path: str, no_ner: bool, output: str | None, open_after: bool) ->
         out_path = Path(output)
     elif open_after:
         fd, name = tempfile.mkstemp(suffix=".txt", prefix="pii-scrubber-")
-        os.close(fd)  # close the raw descriptor before reopening via write_text
+        os.close(fd)
         out_path = Path(name)
 
     if out_path is not None:
@@ -75,9 +74,9 @@ def scrub(path: str, no_ner: bool, output: str | None, open_after: bool) -> None
 @click.option("-o", "--output", type=click.Path(dir_okay=False), default=None,
               help="Output path (default: <name>_redacted<ext> next to the original).")
 @click.option("--no-ner", is_flag=True, help="Skip spaCy NER, regex rules only.")
-@click.option("--ocr", is_flag=True,
-              help="Also OCR embedded PDF images and black out any that contain PII "
-                   "(requires the `ocr` extra + a system Tesseract install).")
+@click.option("--ocr/--no-ocr", default=True, show_default=True,
+              help="OCR embedded PDF images (scans, photos, screenshots) and black out "
+                   "just the PII in them. On by default; --no-ocr to skip for speed.")
 @click.option("--open", "open_after", is_flag=True,
               help="Once written, prompt you to choose which app to open the "
                    "redacted file with (Windows) or the OS default app (macOS/Linux).")
@@ -88,119 +87,16 @@ def redact(path: str, output: str | None, no_ner: bool, ocr: bool, open_after: b
 
 
 @main.command()
-@click.argument("path", type=click.Path(exists=True, dir_okay=False))
-def upload(path: str) -> None:
-    """Copy PATH into pii-scrubber's local, offline file storage
-    (~/.pii-scrubber/uploads) so it shows up in `pii-scrubber menu` / `list`.
+@click.option("--port", default=8765, show_default=True, help="Local port to listen on.")
+@click.option("--no-browser", is_flag=True, help="Don't open the browser automatically.")
+def web(port: int = 8765, no_browser: bool = False) -> None:
+    """Open a drag-and-drop page in your browser to scrub files.
+
+    Runs only on this computer (127.0.0.1) - nothing is uploaded anywhere.
     """
-    dest = import_file(path)
-    click.echo(f"Uploaded to {dest}")
+    from .web import serve
 
-
-@main.command(name="list")
-def list_files() -> None:
-    """List files stored locally by pii-scrubber (uploads and outputs)."""
-    uploads, outputs = list_workspace_files()
-
-    click.echo(f"Uploads ({UPLOADS_DIR}):")
-    if uploads:
-        for p in uploads:
-            click.echo(f"  {p.name}")
-    else:
-        click.echo("  (none)")
-
-    click.echo(f"\nOutputs ({OUTPUTS_DIR}):")
-    if outputs:
-        for p in outputs:
-            click.echo(f"  {p.name}")
-    else:
-        click.echo("  (none)")
-
-
-def _menu_pick_path(uploads: list) -> Path:
-    if uploads:
-        click.echo("\nUploaded files:")
-        for i, p in enumerate(uploads, 1):
-            click.echo(f"  {i}) {p.name}")
-        click.echo("  ...or paste/type a full path to any other file.")
-    raw = click.prompt("File").strip().strip('"')
-    if raw.isdigit() and uploads and 1 <= int(raw) <= len(uploads):
-        return uploads[int(raw) - 1]
-    return Path(raw)
-
-
-def _menu_upload() -> None:
-    raw = click.prompt("Path to the file you want to upload").strip().strip('"')
-    dest = import_file(raw)
-    click.echo(f"Uploaded to {dest}")
-
-
-def _menu_scrub() -> None:
-    uploads, _ = list_workspace_files()
-    path = _menu_pick_path(uploads)
-    if not path.exists():
-        click.echo(f"No such file: {path}", err=True)
-        return
-
-    no_ner = not click.confirm("Use spaCy NER (name/location/organization detection)?", default=True)
-    save = click.confirm("Save the scrubbed text to a local file?", default=True)
-    open_after = save and click.confirm("Open it once saved?", default=False)
-
-    output = str(output_path_for(path, "scrubbed", ".txt")) if save else None
-    _run_scrub(str(path), no_ner, output, open_after)
-
-
-def _menu_redact() -> None:
-    uploads, _ = list_workspace_files()
-    path = _menu_pick_path(uploads)
-    if not path.exists():
-        click.echo(f"No such file: {path}", err=True)
-        return
-
-    no_ner = not click.confirm("Use spaCy NER (name/location/organization detection)?", default=True)
-    ocr = path.suffix.lower() == ".pdf" and click.confirm(
-        "Also OCR embedded images (requires Tesseract)?", default=False
-    )
-    open_after = click.confirm("Open the redacted copy once saved?", default=False)
-
-    output = output_path_for(path, "redacted")
-    out_path = redact_file(path, output_path=output, use_ner=not no_ner, ocr=ocr, open_after=open_after)
-    click.echo(f"Wrote {out_path}")
-
-
-@main.command()
-@click.pass_context
-def menu(ctx: click.Context) -> None:
-    """Interactive "PII - Scrubber" menu - pick an action instead of
-    remembering command-line flags.
-    """
-    click.echo("=" * 32)
-    click.echo("      PII - Scrubber")
-    click.echo("=" * 32)
-
-    while True:
-        click.echo(
-            "\n1) Upload a file\n"
-            "2) Scrub a file (print redacted text)\n"
-            "3) Redact a file (save a cleaned copy)\n"
-            "4) List stored files\n"
-            "5) Doctor (check NER availability)\n"
-            "0) Exit"
-        )
-        choice = click.prompt("Choose an option", type=click.Choice(["0", "1", "2", "3", "4", "5"]))
-
-        if choice == "0":
-            break
-        elif choice == "1":
-            _menu_upload()
-        elif choice == "2":
-            _menu_scrub()
-        elif choice == "3":
-            _menu_redact()
-        elif choice == "4":
-            ctx.invoke(list_files)
-        elif choice == "5":
-            ctx.invoke(doctor)
+    serve(port=port, open_browser=not no_browser)
 
 
 @main.command()

@@ -4,7 +4,7 @@ This walkthrough is generated directly from a real, passing run of the CLI (see 
 
 ![demo](assets/demo.gif)
 
-`upload` and `list` aren't shown below since their output includes your local `~/.pii-scrubber` path - see the [Usage](../README.md#usage) section of the README for those.
+The easiest way to use pii-scrubber is the drag-and-drop page: run `pii-scrubber` and drop your files onto it. This walkthrough covers the command line for scripting; see the [README](../README.md#quick-start).
 
 ## 1. See what the CLI offers.
 
@@ -14,7 +14,7 @@ Usage: pii-scrubber [OPTIONS] [COMMAND] [ARGS]...
 
   Scrub PII from documents, locally, before you paste/upload them elsewhere.
 
-  Run with no command for an interactive menu.
+  Run with no command to open the drag-and-drop page in your browser.
 
 Options:
   --version  Show the version and exit.
@@ -22,11 +22,9 @@ Options:
 
 Commands:
   doctor  Check whether spaCy NER can actually load in this environment.
-  list    List files stored locally by pii-scrubber (uploads and outputs).
-  menu    Interactive "PII - Scrubber" menu - pick an action instead of...
   redact  Write a redacted copy of PATH in its original file format.
   scrub   Print PII-redacted text extracted from PATH, plus a summary count.
-  upload  Copy PATH into pii-scrubber's local, offline file storage...
+  web     Open a drag-and-drop page in your browser to scrub files.
 ```
 
 ## 2. Scrub a plain text file and preview the redacted text + a summary count, without writing any file.
@@ -160,21 +158,4 @@ Employer: [ORGANIZATION], located in [LOCATION].
 $ pii-scrubber doctor
 Checking spaCy NER availability...
 OK: spaCy NER model loaded fine.
-```
-
-## 12. The interactive menu (also launched by running `pii-scrubber` with no command) - pick an action instead of remembering flags. Exiting immediately here (choice 0) since the other options touch your local ~/.pii-scrubber folder.
-
-```console
-$ pii-scrubber menu
-================================
-      PII - Scrubber
-================================
-
-1) Upload a file
-2) Scrub a file (print redacted text)
-3) Redact a file (save a cleaned copy)
-4) List stored files
-5) Doctor (check NER availability)
-0) Exit
-Choose an option (0, 1, 2, 3, 4, 5): 
 ```

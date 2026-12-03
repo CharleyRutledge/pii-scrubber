@@ -85,8 +85,8 @@ human to notice the diff and rerun the command above.
 
 ## Releasing to PyPI
 
-`.github/workflows/release.yml` builds and publishes automatically
-whenever a GitHub Release is published - it uses PyPI's
+`.github/workflows/release.yml` creates the release and publishes automatically
+when a new version lands on `main` - it uses PyPI's
 [Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC),
 so there's no API token to generate or store as a secret.
 
@@ -118,14 +118,16 @@ friction.
    named `pypi`. Add **only** a deployment-tag rule allowing `v*`; add no
    secrets and no required reviewers.
 
-**Every release:**
+**Every release is automatic:**
 
-1. Bump `version` in `pyproject.toml`.
-2. Tag it `vX.Y.Z` and create a GitHub Release from that tag
-   (`gh release create v0.2.0 --generate-notes`).
-3. Publishing the release triggers the workflow automatically and it
-   publishes without any approval click - check the Actions tab, then
-   confirm the new version at `https://pypi.org/project/pii-scrubber/`.
+1. Bump `version` in `pyproject.toml` and add a `## X.Y.Z - date` section to `CHANGELOG.md`.
+2. Merge to `main`. The `release` workflow runs lint and tests, then creates the
+   `vX.Y.Z` tag and GitHub Release (notes come from the changelog), then publishes
+   to PyPI from that tag (the `pypi` environment only accepts `v*` tags).
+3. Check the Actions tab, then confirm the version at `https://pypi.org/project/pii-scrubber/`.
+
+Merges that don't change the version do nothing. To re-run a failed publish, run the
+`release` workflow manually on the tag.
 
 A version can only be uploaded to PyPI once, ever - if a release build
 fails validation, bump the version again rather than trying to reuse it.

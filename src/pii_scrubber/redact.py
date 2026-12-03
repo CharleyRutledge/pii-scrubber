@@ -199,13 +199,6 @@ def _redact_pdf(
                 for pii_text in pii_strings:
                     rects = page.search_for(pii_text)
                     if not rects and " " in pii_text:
-                        # PyMuPDF's search_for occasionally can't find a
-                        # multi-word phrase as one contiguous string even
-                        # though every word in it individually is on the
-                        # page (internal text-run boundaries, hyphenation,
-                        # etc.) - rather than silently leave a correctly
-                        # detected match completely unredacted, fall back
-                        # to redacting each word in it separately.
                         rects = [
                             r for word in pii_text.split() for r in page.search_for(word)
                         ]
@@ -242,7 +235,7 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
     """
     from .ocr import ocr_words_with_boxes
 
-    zoom = 3  # ~300dpi equivalent for reliable OCR accuracy
+    zoom = 3
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
     img_bytes = pix.tobytes("png")
 
@@ -253,14 +246,8 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
     if not words:
         return
 
-    # Reconstruct OCR'd text with a char-offset -> word-index map so PII
-    # spans (which can cover multiple words) can be traced back to boxes.
-    # Start a new line in the reconstruction whenever OCR's own line/block
-    # numbering changes, instead of flattening everything to one line -
-    # otherwise line-anchored regexes (e.g. address detection) can't tell
-    # where a line ends and could match across the whole page.
     parts = []
-    offsets = []  # (start, end, word_index)
+    offsets = []
     cursor = 0
     prev_line_key = None
     for i, w in enumerate(words):
@@ -289,9 +276,6 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
         if not matching_words:
             continue
 
-        # One rect per OCR line the match touches, rather than a single box
-        # spanning every matched word - keeps a mis-scoped match from ever
-        # covering unrelated content between its first and last line.
         by_line: dict[tuple, list[dict]] = {}
         for w in matching_words:
             by_line.setdefault((w["block_num"], w["line_num"]), []).append(w)
@@ -317,9 +301,9 @@ def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats=N
             info = doc.extract_image(xref)
             px_w, px_h = info["width"], info["height"]
             if px_w < 40 or px_h < 12:
-                continue  # icons/bullets: nothing readable
+                continue
             words = ocr_words_with_boxes(info["image"])
-        except Exception:  # noqa: S112 - unreadable image: skip it, keep redacting the rest
+        except Exception:  # noqa: S112
             continue
         if not words:
             continue

@@ -41,7 +41,7 @@ def test_image_sizes_keep_resolution_and_remove_pii(tmp_path, w, h, fs):
     card(w, h, fs).save(src)
     stats = {}
     redact_file(src, output_path=out, use_ner=False, stats=stats)
-    assert Image.open(out).size == (w, h)  # never downscaled
+    assert Image.open(out).size == (w, h)
     assert stats == {"EMAIL": 1, "PHONE": 1}
     assert not leaks(out)[0]
 
@@ -106,7 +106,7 @@ def test_scanned_pdf_boxes_only_the_pii(tmp_path):
     png = pymupdf.open(out)[0].get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes("png")
     text = ocr_image_bytes(png)
     assert "jane.doe" not in text and "555-123" not in text
-    assert "Email" in text  # surrounding text survives: not a blanket blackout
+    assert "Email" in text
 
 
 def test_multipage_pdf(tmp_path):
@@ -124,12 +124,12 @@ def test_multipage_pdf(tmp_path):
 
 def test_large_text_is_chunked_with_correct_results():
     line = f"line {EMAIL} {PHONE} hello\n"
-    n = 6000  # well over the chunk size
+    n = 6000
     res = scrub(line * n, use_ner=False)
     assert res.counts == {"EMAIL": n, "PHONE": n}
     assert EMAIL not in res.text and res.text.count("[EMAIL]") == n
     original = line * n
-    assert all(original[e.start:e.end] == e.text for e in res.entities)  # offsets stay absolute
+    assert all(original[e.start:e.end] == e.text for e in res.entities)
 
 
 def test_binary_file_with_text_extension_gives_friendly_error(tmp_path):

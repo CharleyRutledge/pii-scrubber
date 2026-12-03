@@ -28,9 +28,6 @@ MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 PREVIEW_CHARS = 6000
 
 
-# Name/place detection needs spaCy's small English model. It is fetched once on
-# first run in the background; if that can't happen we fall back to rules-only
-# (emails, phones, IDs...) and tell the user, instead of failing.
 _ner = {"ready": threading.Event(), "ok": False, "detail": ""}
 
 
@@ -69,7 +66,7 @@ def process_upload(workdir: Path, filename: str, data: bytes, use_ner: bool, ocr
 
     counts: dict = {}
     redact_file(src, output_path=out, use_ner=use_ner, ocr=ocr, stats=counts)
-    src.unlink()  # keep only the redacted copy on disk
+    src.unlink()
 
     is_image = suffix in IMAGE_SUFFIXES
     preview = ""
@@ -93,10 +90,9 @@ class _Handler(BaseHTTPRequestHandler):
     server_version = "pii-scrubber"
     workdir: Path
 
-    def log_message(self, *args):  # quiet
+    def log_message(self, *args):
         pass
 
-    # -- helpers -----------------------------------------------------
     def _host_ok(self) -> bool:
         """Only accept loopback Host/Origin values (blocks DNS rebinding and
         cross-site requests from other web pages)."""
@@ -121,7 +117,6 @@ class _Handler(BaseHTTPRequestHandler):
     def _json(self, code: int, obj: dict):
         self._send(code, json.dumps(obj).encode(), "application/json")
 
-    # -- routes ------------------------------------------------------
     def do_GET(self):
         if not self._host_ok():
             return self._json(403, {"error": "forbidden"})
@@ -147,7 +142,6 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok() or self.path != "/api/redact":
             return self._json(403, {"error": "forbidden"})
-        # Custom header => browsers must preflight cross-origin; we never answer it.
         filename = self.headers.get("X-Filename")
         if filename is None:
             return self._json(400, {"error": "missing X-Filename"})
@@ -166,7 +160,7 @@ class _Handler(BaseHTTPRequestHandler):
                 use_ner=self.headers.get("X-Use-Ner", "1") == "1",
                 ocr=self.headers.get("X-Ocr", "1") == "1",
             )
-        except Exception as exc:  # surface a readable message to the UI
+        except Exception as exc:
             return self._json(422, {"error": str(exc)})
         self._json(200, result)
 
@@ -176,7 +170,7 @@ def make_server(port: int = 8765, prepare: bool = False) -> tuple[ThreadingHTTPS
     if prepare:
         threading.Thread(target=prepare_ner, daemon=True).start()
     else:
-        _ner["ready"].set()  # callers that never need NER (tests) don't wait
+        _ner["ready"].set()
     handler = type("Handler", (_Handler,), {"workdir": workdir})
     return ThreadingHTTPServer(("127.0.0.1", port), handler), workdir
 
@@ -258,7 +252,6 @@ function el(t,p={},...k){const e=document.createElement(t);for(const[a,v]of Obje
 ['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('over')}));
 drop.addEventListener('drop',e=>handle([...e.dataTransfer.files]));
-// don't let a missed drop navigate the browser away from the page
 ['dragover','drop'].forEach(n=>window.addEventListener(n,e=>e.preventDefault()));
 $('#file').addEventListener('change',e=>{const picked=[...e.target.files];e.target.value='';handle(picked)});
 const MAX=__MAX_MB__*1024*1024, IMG=/\.(png|jpe?g|webp|bmp|tiff?)$/i;
@@ -269,8 +262,6 @@ async function pollStatus(){
     else $('#status').textContent=''}catch(e){}
 }
 pollStatus();
-// Over-size images: keep full resolution if at all possible. Order tried:
-// 1) same format  2) high-quality JPEG at full size  3) gradually smaller JPEG.
 async function fitImage(f){
   const bmp=await createImageBitmap(f), W=bmp.width, H=bmp.height, lim=MAX*0.98;
   const enc=async(scale,type,q)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(W*scale));c.height=Math.max(1,Math.round(H*scale));

@@ -13,7 +13,6 @@ import shutil
 from functools import lru_cache
 from io import BytesIO
 
-# Common Windows install location when Tesseract isn't on PATH.
 _WINDOWS_FALLBACK_PATHS = [
     r"C:\Program Files\Tesseract-OCR\tesseract.exe",
     r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
@@ -73,9 +72,6 @@ def _open_rgb(image_bytes: bytes):
         ) from exc
 
 
-# Large images are OCR'd in overlapping full-resolution tiles. Feeding one
-# huge image to the engine makes it downscale internally, which silently
-# drops small text (and PII along with it).
 _TILE = 1600
 _OVERLAP = 200
 
@@ -87,10 +83,10 @@ def _rapid_tile_words(rgb) -> list[dict]:
     words: list[dict] = []
     for line in result.word_results or ():
         if line and isinstance(line[0], str):
-            continue  # "nothing found" placeholder row: ("", 1.0, None)
+            continue
         for text, _score, box in line:
             if box is None or not str(text).strip():
-                continue  # engine returns a ("", 1.0, None) row when nothing is found
+                continue
             xs = [p[0] for p in box]
             ys = [p[1] for p in box]
             words.append(
@@ -140,8 +136,6 @@ def _rapid_words(image_bytes: bytes) -> list[dict]:
     if max(width, height) <= _TILE + _OVERLAP:
         return _group_into_lines(_rapid_tile_words(img))
 
-    # Pass 1: the whole image shrunk to one tile. Catches large text whose
-    # words are wider than a tile (tiles would split them).
     found: list[dict] = []
     scale = max(width, height) / _TILE
     small = img.resize((max(1, round(width / scale)), max(1, round(height / scale))))
@@ -156,7 +150,6 @@ def _rapid_words(image_bytes: bytes) -> list[dict]:
             }
         )
 
-    # Pass 2: full-resolution tiles. Catches small text the shrink would lose.
     step = _TILE - _OVERLAP
     for top in range(0, max(height - _OVERLAP, 1), step):
         for left in range(0, max(width - _OVERLAP, 1), step):
@@ -164,13 +157,12 @@ def _rapid_words(image_bytes: bytes) -> list[dict]:
             tile = img.crop(box)
             lo, hi = tile.convert("L").getextrema()
             if hi - lo < 12:
-                continue  # blank tile: nothing to read, skip the slow OCR
+                continue
             for w in _rapid_tile_words(tile):
                 w["left"] += left
                 w["top"] += top
                 found.append(w)
 
-    # Words inside the overlap strips are seen twice: keep one copy.
     found.sort(key=lambda w: -(w["width"] * w["height"]))
     kept: list[dict] = []
     for w in found:

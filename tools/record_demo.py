@@ -15,7 +15,6 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-# --- terminal look ---
 _BG = (12, 12, 16)
 _FG = (223, 223, 223)
 _PROMPT = (98, 209, 150)

@@ -114,9 +114,6 @@ def _redact(text: str, matches: list[EntityMatch]) -> str:
     return "".join(out)
 
 
-# Matching cost grows faster than linearly with text length, so big inputs
-# (long logs, large CSVs) are scrubbed in line-aligned chunks. Detection is
-# per-line/per-sentence anyway, so chunking at newlines doesn't change results.
 _CHUNK_CHARS = 60_000
 
 

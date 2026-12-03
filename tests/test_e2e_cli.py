@@ -50,8 +50,6 @@ def test_cli_scrub_no_ner_flag_skips_person_detection(tmp_path):
 
     assert "[EMAIL]" in with_ner.stdout
     assert "[EMAIL]" in without_ner.stdout
-    # The all-caps titled-name regex rule still fires without NER, since
-    # it's a regex rule, not spaCy - both should redact the name.
     assert "CHARLEY RUTLEDGE" not in with_ner.stdout
     assert "CHARLEY RUTLEDGE" not in without_ner.stdout
 
@@ -104,9 +102,6 @@ def test_cli_scrub_missing_file_fails_cleanly(tmp_path):
 
 
 def test_cli_redact_open_flag_launches_the_output_file(tmp_path, monkeypatch):
-    # Run in-process (not via subprocess like the tests above) and mock the
-    # actual OS launch, since CI runs headless and has no default file
-    # handler (no xdg-open) to safely exercise for real.
     from click.testing import CliRunner
 
     from pii_scrubber.cli import main
@@ -157,9 +152,6 @@ def test_cli_scrub_output_flag_writes_redacted_text(tmp_path):
 
 
 def test_cli_scrub_open_flag_writes_temp_file_and_launches_it(tmp_path, monkeypatch):
-    # Run in-process (not via subprocess) and mock the actual OS launch,
-    # since CI runs headless and has no default file handler to safely
-    # exercise for real.
     from click.testing import CliRunner
 
     from pii_scrubber.cli import main
@@ -179,7 +171,7 @@ def test_cli_scrub_open_flag_writes_temp_file_and_launches_it(tmp_path, monkeypa
     assert opened_path.exists()
     content = opened_path.read_text(encoding="utf-8")
     assert "[EMAIL]" in content
-    opened_path.unlink()  # clean up the temp file this test created
+    opened_path.unlink()
 
 
 def test_cli_scrub_open_flag_writes_to_explicit_output_path(tmp_path, monkeypatch):
@@ -269,7 +261,6 @@ def test_cli_doctor_offers_to_open_settings_when_app_control_blocked(monkeypatch
     )
 
     runner = CliRunner()
-    # Confirm "yes" to opening settings, "no" to opening the event log.
     result = runner.invoke(main, ["doctor"], input="y\nn\n")
 
     assert result.exit_code == 0

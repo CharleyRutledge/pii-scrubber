@@ -9,7 +9,7 @@ class EntityMatch:
     text: str
     start: int
     end: int
-    source: str  # "regex" or "ner"
+    source: str
 
     def __len__(self) -> int:
         return self.end - self.start

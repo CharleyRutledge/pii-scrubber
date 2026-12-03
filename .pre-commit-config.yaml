@@ -7,6 +7,11 @@ repos:
         args: [--fix]
   - repo: local
     hooks:
+      - id: no-comments
+        name: no comments in Python code (auto-removes)
+        entry: python tools/check_comments.py --fix
+        language: system
+        types: [python]
       - id: no-ai-attribution
         name: no AI attribution in commit message
         entry: python tools/check_commits.py --message

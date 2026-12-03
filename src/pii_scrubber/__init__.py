@@ -8,5 +8,5 @@ try:
     from importlib.metadata import version as _version
 
     __version__ = _version("pii-scrubber")
-except Exception:  # not installed (e.g. running from a bare checkout)
+except Exception:
     __version__ = "0.3.0"

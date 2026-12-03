@@ -142,6 +142,7 @@ and, if possible, a synthetic/fake example that reproduces it.
 ```bash
 pip install pre-commit ruff && pre-commit install -t pre-commit -t commit-msg
 ruff check src tests tools                  # syntax errors, unused code, bugs, security
+python tools/check_comments.py --fix        # code must not contain comments (docstrings are fine)
 python tools/check_commits.py               # no AI attribution in commits (default: origin/main..HEAD)
 ```
 

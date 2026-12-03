@@ -86,7 +86,7 @@ def test_bad_job_id_404(server):
 def test_image_redaction_boxes_pii(tmp_path, monkeypatch):
     """OCR is mocked (box logic only; see test_ocr_e2e for real OCR)."""
     img = Image.new("RGB", (300, 60), "white")
-    ImageDraw.Draw(img).rectangle([10, 10, 140, 40], fill="red")  # stands in for the email
+    ImageDraw.Draw(img).rectangle([10, 10, 140, 40], fill="red")
     src, out = tmp_path / "s.png", tmp_path / "o.png"
     img.save(src)
 
@@ -100,8 +100,8 @@ def test_image_redaction_boxes_pii(tmp_path, monkeypatch):
     n = image_redact.redact_image(src, out, use_ner=False)
     assert n == 1
     res = Image.open(out).convert("RGB")
-    assert res.getpixel((70, 25)) == (0, 0, 0)       # PII covered
-    assert res.getpixel((290, 55)) == (255, 255, 255)  # rest untouched
+    assert res.getpixel((70, 25)) == (0, 0, 0)
+    assert res.getpixel((290, 55)) == (255, 255, 255)
 
 
 def test_image_redaction_respects_exif_rotation(tmp_path, monkeypatch):
@@ -110,7 +110,7 @@ def test_image_redaction_respects_exif_rotation(tmp_path, monkeypatch):
 
     img = Image.new("RGB", (400, 100), "white")
     exif = img.getexif()
-    exif[0x0112] = 6  # rotate 90 CW on display -> upright size is 100x400
+    exif[0x0112] = 6
     src, out = tmp_path / "r.jpg", tmp_path / "o.jpg"
     img.save(src, "JPEG", exif=exif)
     seen = {}
@@ -130,7 +130,7 @@ def test_image_redaction_respects_exif_rotation(tmp_path, monkeypatch):
 def test_falls_back_to_rules_when_ner_unavailable(server, monkeypatch):
     from pii_scrubber import web
 
-    monkeypatch.setitem(web._ner, "ok", False)  # model missing / blocked / offline
+    monkeypatch.setitem(web._ner, "ok", False)
     base, _ = server
     code, res = post(base, "n.txt", b"mail jane.doe@example.com", {"X-Use-Ner": "1"})
     assert code == 200 and res["counts"] == {"EMAIL": 1}

@@ -16,18 +16,15 @@ from faker import Faker  # noqa: E402
 
 from pii_scrubber import scrub  # noqa: E402
 
-# locale -> (country name, our rule label, faker method to call for the ID
-# - "ssn" unless noted, None if faker has no real generator to validate
-# against for this country - see tests/test_national_ids.py instead)
 LOCALES = {
     "en_US": ("United States", "SSN", "ssn"),
-    "en_GB": ("United Kingdom", "UK_NINO", None),  # faker only emits reserved "ZZ" prefix
+    "en_GB": ("United Kingdom", "UK_NINO", None),
     "fr_FR": ("France", "FR_INSEE", "ssn"),
     "nl_NL": ("Netherlands", "NL_BSN", "ssn"),
     "pl_PL": ("Poland", "PL_PESEL", "ssn"),
     "pt_BR": ("Brazil", "BR_CPF", "ssn"),
     "zh_CN": ("China", "CN_RESIDENT_ID", "ssn"),
-    "ko_KR": ("South Korea", "KR_RRN", None),  # faker doesn't implement the real checksum
+    "ko_KR": ("South Korea", "KR_RRN", None),
     "en_CA": ("Canada", "CA_SIN", "ssn"),
     "sv_SE": ("Sweden", "SE_PERSONNUMMER", "ssn"),
     "de_DE": ("Germany", "DE_RVNR", "rvnr"),
@@ -37,9 +34,9 @@ LOCALES = {
     "tr_TR": ("Turkey", "TR_TCKN", "ssn"),
     "ro_RO": ("Romania", "RO_CNP", "ssn"),
     "hu_HU": ("Hungary", "HU_SZEMELYI", "ssn"),
-    "ru_RU": ("Russia", "RU_INN", None),  # faker's ssn() is 12 random digits, no checksum
-    "pt_PT": ("Portugal", "PT_NIF", None),  # faker has no NIF generator
-    "en_AU": ("Australia", "AU_TFN", None),  # faker has no en_AU ssn provider
+    "ru_RU": ("Russia", "RU_INN", None),
+    "pt_PT": ("Portugal", "PT_NIF", None),
+    "en_AU": ("Australia", "AU_TFN", None),
     "ar_DZ": ("Algeria", "DZ_NIN", "ssn"),
     "de_AT": ("Austria", "AT_SVNR", "ssn"),
     "el_GR": ("Greece", "EL_AMKA", "ssn"),
@@ -96,7 +93,7 @@ def run() -> None:
 
         for _ in range(DOCS_PER_LOCALE):
             text, fields = build_document(fake, id_method or "ssn")
-            result = scrub(text, use_ner=False)  # regex-only: isolates rule coverage
+            result = scrub(text, use_ner=False)
             total_docs += 1
 
             if fields["email"] not in result.text:

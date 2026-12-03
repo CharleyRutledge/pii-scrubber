@@ -45,7 +45,7 @@ def _run_scrub(path: str, no_ner: bool, output: str | None, open_after: bool) ->
         out_path = Path(output)
     elif open_after:
         fd, name = tempfile.mkstemp(suffix=".txt", prefix="pii-scrubber-")
-        os.close(fd)  # close the raw descriptor before reopening via write_text
+        os.close(fd)
         out_path = Path(name)
 
     if out_path is not None:

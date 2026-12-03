@@ -6,17 +6,12 @@ from functools import lru_cache
 from .entities import EntityMatch
 from .nonpii_terms import is_known_nonpii_term
 
-# spaCy's NER relies heavily on casing; ALL-CAPS text (common in official
-# notices/letters) causes it to miss names/places it would otherwise catch.
-# .capitalize() keeps string length identical, so offsets still line up
-# with the original text after this transform.
 _ALLCAPS_WORD = re.compile(r"\b[A-ZÀ-ÖØ-Þ]{2,}\b")
 
 
 def _normalize_for_ner(text: str) -> str:
     return _ALLCAPS_WORD.sub(lambda m: m.group().capitalize(), text)
 
-# spaCy entity labels we treat as PII, mapped to our own label names.
 _NER_LABEL_MAP = {
     "PERSON": "PERSON",
     "GPE": "LOCATION",
@@ -61,8 +56,6 @@ def find_ner_matches(
             continue
         if labels is not None and our_label not in labels:
             continue
-        # normalized text has identical length/offsets to the original, so
-        # slice the original to preserve its real casing in the match.
         original_span = text[ent.start_char:ent.end_char]
         if is_known_nonpii_term(original_span):
             continue

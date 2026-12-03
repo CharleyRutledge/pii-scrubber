@@ -11,7 +11,7 @@ from .core import ScrubResult, scrub
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
 
-_PAD = 2  # pixels of padding so box edges fully cover glyph anti-aliasing
+_PAD = 2
 
 
 def _words_to_text(words: list[dict]) -> tuple[str, list[tuple[int, int, int]]]:
@@ -56,18 +56,15 @@ def redact_image(
 
     try:
         img_cm = Image.open(path)
-    except (OSError, ValueError) as exc:  # includes UnidentifiedImageError
+    except (OSError, ValueError) as exc:
         raise ValueError(
             "Couldn't read this image - the file may be empty, corrupt, or not a real image."
         ) from exc
     with img_cm as img:
-        # Apply EXIF rotation *first* and OCR that same upright image, so the
-        # OCR pixel coordinates and the boxes we draw share one frame.
         upright = ImageOps.exif_transpose(img)
         buf = BytesIO()
         upright.convert("RGB").save(buf, "PNG")
         result, words, offsets = ocr_scrub(buf.getvalue(), use_ner=use_ner)
-        # Palette/bilevel images can't hold a guaranteed-black box; use RGB.
         suffix = output_path.suffix.lower()
         if upright.mode in {"LA", "PA"}:
             out = upright.convert("RGBA")
@@ -89,8 +86,6 @@ def redact_image(
                 x1 = max(w["left"] + w["width"] for w in line) + _PAD
                 y1 = max(w["top"] + w["height"] for w in line) + _PAD
                 draw.rectangle([x0, y0, x1, y1], fill=(0, 0, 0) if out.mode != "L" else 0)
-        # Saved at full original resolution. Settings keep quality high while
-        # keeping files compact; EXIF/metadata (GPS etc.) is dropped.
         opts = {
             ".png": {"optimize": True},
             ".jpg": {"quality": 95, "optimize": True, "subsampling": 0},

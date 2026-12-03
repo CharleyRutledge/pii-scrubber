@@ -83,10 +83,8 @@ def test_redact_html_keeps_tags_and_redacts_only_text(tmp_path):
     out = redact_file(src, use_ner=False)
     content = out.read_text(encoding="utf-8")
 
-    # Tags/attributes untouched...
     assert "<h1>Contact</h1>" in content
     assert 'class="lead"' in content
-    # ...but the PII in the visible text is gone.
     assert "jane@example.com" not in content
     assert "555-123-4567" not in content
     assert "[EMAIL]" in content
@@ -135,7 +133,6 @@ def test_redact_unsupported_extension_raises(tmp_path):
 
 
 def test_redact_open_after_launches_the_output_file(tmp_path, monkeypatch):
-    # Mocked so this never actually launches a real application.
     opened = []
     monkeypatch.setattr("pii_scrubber.redact.open_with_default_app", opened.append)
 

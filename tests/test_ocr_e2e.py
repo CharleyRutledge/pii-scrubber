@@ -26,4 +26,4 @@ def test_real_ocr_redacts_image(tmp_path):
     redact_file(src, output_path=out, use_ner=False)
     text = ocr_image_bytes(out.read_bytes())
     assert "jane.doe" not in text and "555-123" not in text
-    assert "Invoice" in text  # non-PII text untouched
+    assert "Invoice" in text

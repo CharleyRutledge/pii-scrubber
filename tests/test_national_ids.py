@@ -48,7 +48,6 @@ def test_french_insee_conventional_spacing():
 
 
 def test_dutch_bsn_valid_and_invalid_checksum():
-    matches = find_national_id_matches("BSN: 111222333")
     # Whether 111222333 itself is elfproef-valid isn't the point - what
     # matters is that a run of same-length random digits usually isn't,
     # and a real generated valid one is caught.

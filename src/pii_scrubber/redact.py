@@ -319,7 +319,7 @@ def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats=N
             if px_w < 40 or px_h < 12:
                 continue  # icons/bullets: nothing readable
             words = ocr_words_with_boxes(info["image"])
-        except Exception:
+        except Exception:  # noqa: S112 - unreadable image: skip it, keep redacting the rest
             continue
         if not words:
             continue

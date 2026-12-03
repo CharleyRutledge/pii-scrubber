@@ -72,3 +72,20 @@ omit = ["*/ocr.py"]
 
 [tool.coverage.report]
 show_missing = true
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+# E9 syntax errors  F pyflakes (unused/undefined)  B bugbear  UP py-version upgrades
+# I import order  S bandit security  SIM simplifications
+select = ["E9", "F", "B", "UP", "I", "S", "SIM"]
+ignore = [
+    "B905",  # zip(strict=) - not needed here
+    "S603", "S607",  # we only run our own fixed subprocess commands
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S310", "S105", "S106"]  # asserts, local-server URLs
+"tools/**" = ["S"]

@@ -12,7 +12,6 @@ country (`Faker(locale).ssn()`), which implements the same real checksums.
 
 import re
 from string import ascii_uppercase as _ascii_uppercase
-from typing import Iterator
 
 from .entities import EntityMatch
 

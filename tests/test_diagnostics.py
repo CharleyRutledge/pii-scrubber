@@ -1,7 +1,5 @@
 import sys
 
-import pytest
-
 from pii_scrubber import diagnostics
 
 

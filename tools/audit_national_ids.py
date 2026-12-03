@@ -13,6 +13,7 @@ sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from faker import Faker  # noqa: E402
+
 from pii_scrubber import scrub  # noqa: E402
 
 # locale -> (country name, our rule label, faker method to call for the ID

@@ -7,7 +7,6 @@ to the unit tests elsewhere that call library functions directly.
 import json
 import subprocess
 import sys
-from pathlib import Path
 
 
 def _run_cli(*args: str, cwd) -> subprocess.CompletedProcess:

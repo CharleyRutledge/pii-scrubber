@@ -185,7 +185,7 @@ def serve(port: int = 8765, open_browser: bool = True) -> None:
     try:
         server, workdir = make_server(port, prepare=True)
     except OSError as exc:
-        raise SystemExit(f"Could not start on port {port} ({exc.strerror}). Try another: pii-scrubber web --port 9000")
+        raise SystemExit(f"Could not start on port {port} ({exc.strerror}). Try another: pii-scrubber web --port 9000") from None
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"PII Scrubber is running at {url}\nEverything stays on this computer. Press Ctrl+C to stop.")
     if open_browser:

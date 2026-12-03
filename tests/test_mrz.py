@@ -1,5 +1,5 @@
-from pii_scrubber.mrz import find_passport_matches
 from pii_scrubber.core import scrub
+from pii_scrubber.mrz import find_passport_matches
 
 # The official ICAO 9303 published worked example (Part 4, App A) - not a
 # real person's passport, used throughout the industry as the canonical

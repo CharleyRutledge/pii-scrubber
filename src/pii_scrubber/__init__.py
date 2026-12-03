@@ -1,4 +1,4 @@
-from .core import scrub, scrub_file, ScrubResult
+from .core import ScrubResult, scrub, scrub_file
 from .entities import EntityMatch
 from .redact import redact_file
 

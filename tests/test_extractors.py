@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from pii_scrubber.extractors import extract_text
 
 
@@ -26,8 +28,5 @@ def test_extract_json(tmp_path):
 def test_unsupported_suffix_raises(tmp_path):
     p = tmp_path / "doc.xyz"
     p.write_text("data", encoding="utf-8")
-    try:
+    with pytest.raises(ValueError):
         extract_text(p)
-        assert False, "expected ValueError"
-    except ValueError:
-        pass

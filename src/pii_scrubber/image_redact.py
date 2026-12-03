@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .core import ScrubResult, scrub
 
-IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
 
 _PAD = 2  # pixels of padding so box edges fully cover glyph anti-aliasing
 
@@ -43,7 +43,9 @@ def ocr_scrub(image_bytes: bytes, use_ner: bool = True) -> tuple[ScrubResult, li
     return scrub(text, use_ner=use_ner), words, offsets
 
 
-def redact_image(path: str | Path, output_path: str | Path, use_ner: bool = True) -> int:
+def redact_image(
+    path: str | Path, output_path: str | Path, use_ner: bool = True, stats: dict | None = None
+) -> int:
     """Write a copy of the image at `path` with PII boxed out. Returns the
     number of PII entities found."""
     from io import BytesIO
@@ -52,7 +54,13 @@ def redact_image(path: str | Path, output_path: str | Path, use_ner: bool = True
 
     path, output_path = Path(path), Path(output_path)
 
-    with Image.open(path) as img:
+    try:
+        img_cm = Image.open(path)
+    except (OSError, ValueError) as exc:  # includes UnidentifiedImageError
+        raise ValueError(
+            "Couldn't read this image - the file may be empty, corrupt, or not a real image."
+        ) from exc
+    with img_cm as img:
         # Apply EXIF rotation *first* and OCR that same upright image, so the
         # OCR pixel coordinates and the boxes we draw share one frame.
         upright = ImageOps.exif_transpose(img)
@@ -60,10 +68,17 @@ def redact_image(path: str | Path, output_path: str | Path, use_ner: bool = True
         upright.convert("RGB").save(buf, "PNG")
         result, words, offsets = ocr_scrub(buf.getvalue(), use_ner=use_ner)
         # Palette/bilevel images can't hold a guaranteed-black box; use RGB.
-        needs_rgb = output_path.suffix.lower() in {".jpg", ".jpeg"} or upright.mode in {"P", "1"}
-        out = upright.convert("RGB") if needs_rgb else upright.copy()
+        suffix = output_path.suffix.lower()
+        if upright.mode in {"LA", "PA"}:
+            out = upright.convert("RGBA")
+        elif suffix in {".jpg", ".jpeg"} or upright.mode in {"P", "1", "CMYK", "I", "I;16", "F"}:
+            out = upright.convert("RGB")
+        else:
+            out = upright.copy()
         draw = ImageDraw.Draw(out)
         for entity in result.entities:
+            if stats is not None:
+                stats[entity.label] = stats.get(entity.label, 0) + 1
             hit = [words[i] for s, e, i in offsets if s < entity.end and e > entity.start]
             by_line: dict[tuple, list[dict]] = {}
             for w in hit:
@@ -74,5 +89,17 @@ def redact_image(path: str | Path, output_path: str | Path, use_ner: bool = True
                 x1 = max(w["left"] + w["width"] for w in line) + _PAD
                 y1 = max(w["top"] + w["height"] for w in line) + _PAD
                 draw.rectangle([x0, y0, x1, y1], fill=(0, 0, 0) if out.mode != "L" else 0)
-        out.save(output_path)  # strips EXIF/metadata, which can hold GPS etc.
+        # Saved at full original resolution. Settings keep quality high while
+        # keeping files compact; EXIF/metadata (GPS etc.) is dropped.
+        opts = {
+            ".png": {"optimize": True},
+            ".jpg": {"quality": 95, "optimize": True, "subsampling": 0},
+            ".jpeg": {"quality": 95, "optimize": True, "subsampling": 0},
+            ".webp": {"quality": 95, "method": 4},
+            ".tif": {"compression": "tiff_lzw"},
+            ".tiff": {"compression": "tiff_lzw"},
+        }.get(suffix, {})
+        if suffix in {".jpg", ".jpeg"} and out.mode != "RGB":
+            out = out.convert("RGB")
+        out.save(output_path, **opts)
     return len(result.entities)

@@ -125,3 +125,28 @@ def test_image_redaction_respects_exif_rotation(tmp_path, monkeypatch):
     assert seen["size"] == (100, 400)
     res = Image.open(out).convert("L")
     assert res.size == (100, 400) and res.getpixel((50, 310)) < 40
+
+
+def test_falls_back_to_rules_when_ner_unavailable(server, monkeypatch):
+    from pii_scrubber import web
+
+    monkeypatch.setitem(web._ner, "ok", False)  # model missing / blocked / offline
+    base, _ = server
+    code, res = post(base, "n.txt", b"mail jane.doe@example.com", {"X-Use-Ner": "1"})
+    assert code == 200 and res["counts"] == {"EMAIL": 1}
+    assert "isn't available" in res["note"]
+
+
+def test_status_endpoint(server):
+    base, _ = server
+    s = json.loads(urllib.request.urlopen(base + "/api/status").read())
+    assert s["ner_ready"] is True and s["max_mb"] >= 1
+
+
+def test_oversize_upload_rejected_with_message(server, monkeypatch):
+    from pii_scrubber import web
+
+    monkeypatch.setattr(web, "MAX_UPLOAD_BYTES", 10)
+    base, _ = server
+    code, res = post(base, "a.txt", b"x" * 100)
+    assert code == 413 and "larger than" in res["error"]

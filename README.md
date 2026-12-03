@@ -32,18 +32,26 @@ health-insurance detection) and what's explicitly not implemented yet.
 ## Install
 
 ```bash
-pip install "pii-scrubber[all]"   # pdf + docx + ocr support
-python -m spacy download en_core_web_sm
+pip install pii-scrubber
+pii-scrubber
 ```
 
-`pip install pii-scrubber` alone gets you the core (text/HTML/CSV/JSON +
-all regex and NER detection); the `[all]` extra adds PDF, DOCX, and OCR
-support. The spaCy model download is a separate step because it's large
-and only needed for name/location/organization (NER) detection - skip it
-if you only want the regex rules (run with `--no-ner`).
+That's the whole setup. Running `pii-scrubber` opens a page in your browser:
+drag & drop (or click to choose) your files, then download the redacted
+copies. Everything runs on your computer.
 
-To work on pii-scrubber itself (tests, contributing), install from source
-instead:
+One pip install covers PDF, DOCX, CSV/JSON/HTML/text, and images/screenshots
+(OCR is bundled - no Tesseract or other system software needed). The first
+time you run it, the small spaCy English model used for name/place detection
+is downloaded automatically (one time, ~12 MB). If that can't happen (offline,
+locked-down machine) the app keeps working with pattern-based detection only
+(emails, phones, IDs, ...) and tells you so. To fetch the model yourself:
+`python -m spacy download en_core_web_sm`.
+
+> The old extras (`pii-scrubber[all]`, `[pdf]`, `[docx]`, `[ocr]`) still
+> install fine; they're now just aliases for the default install.
+
+To work on pii-scrubber itself (tests, contributing), install from source:
 
 ```bash
 git clone https://github.com/CharleyRutledge/pii-scrubber.git
@@ -52,21 +60,15 @@ pip install -e ".[dev]"
 python -m spacy download en_core_web_sm
 ```
 
-Prefer a point-and-click interface? Run `pii-scrubber web` - it opens a
-page in your browser where you drag & drop (or click to choose) documents
-and images, then download the redacted copies. See
-[Web interface](#web-interface).
-
-Then, from the command line:
+Command-line use:
 
 ```bash
 pii-scrubber scrub your_document.pdf
 ```
 
-The `ocr` extra is pure pip: it bundles [RapidOCR](https://github.com/RapidAI/RapidOCR)
-and its models (~30 MB), so image/screenshot OCR works offline with no
-system install. (If RapidOCR is missing but `pytesseract` and a Tesseract
-binary are present, those are used as a fallback.)
+Image OCR uses [RapidOCR](https://github.com/RapidAI/RapidOCR) and its
+bundled models (~30 MB, fully offline). If RapidOCR is missing but
+`pytesseract` and a Tesseract binary are present, those are used as a fallback.
 
 ## Usage
 
@@ -81,10 +83,7 @@ pii-scrubber redact document.pdf --open  # prompt to choose an app to open the r
 pii-scrubber scrub document.pdf --open   # write scrubbed text to a temp file, then prompt the same way
 pii-scrubber scrub document.pdf -o clean.txt --open  # ...or to a chosen path
 pii-scrubber doctor                       # check whether spaCy NER can actually load here
-pii-scrubber upload document.pdf          # copy a file into local, offline storage
-pii-scrubber list                         # show what's stored locally
-pii-scrubber menu                         # interactive menu - pick an action instead of flags
-pii-scrubber                              # (no command) also launches the menu
+pii-scrubber                              # (no command) opens the drag-and-drop page
 ```
 
 See [docs/USAGE_WALKTHROUGH.md](https://github.com/CharleyRutledge/pii-scrubber/blob/main/docs/USAGE_WALKTHROUGH.md) for a full
@@ -93,34 +92,20 @@ recorded walkthrough of these commands against a real file.
 #### Web interface
 
 ```bash
-pii-scrubber web            # opens http://127.0.0.1:8765 in your browser
+pii-scrubber                # same as `pii-scrubber web`; opens http://127.0.0.1:8765
 pii-scrubber web --port 9000 --no-browser
 ```
 
 Drag files onto the page (or click it to pick them), and each one is
 redacted in its original format with a per-type count, a preview, and a
 download button. Images (`.png .jpg .jpeg .webp .bmp .tif .tiff`) are OCR'd
-and PII is covered with black boxes (needs the `ocr` extra).
+and PII is covered with black boxes. Large images are OCR'd in full-resolution
+tiles so small text isn't missed, and the redacted image is saved at the
+original resolution. Images over the upload limit (100 MB by default, set
+`PII_SCRUBBER_MAX_MB` to change it) are automatically shrunk, keeping
+aspect ratio and high quality, until they fit.
 The server binds to `127.0.0.1` only, rejects non-local `Host`/`Origin`
-headers, caps uploads at 50 MB, and deletes its temp files on exit.
-
-#### `pii-scrubber menu`
-
-An interactive "PII - Scrubber" menu for running everything above without
-remembering flags - upload a file, scrub it, redact it, check stored
-files, or run `doctor`, all from a numbered prompt. Running `pii-scrubber`
-with no arguments launches it directly.
-
-#### Local file storage
-
-`pii-scrubber upload <path>` copies a file into `~/.pii-scrubber/uploads`
-- a local-only folder, nothing is sent anywhere over the network. Files
-uploaded this way show up as pickable options in the menu's file prompts.
-Scrub/redact runs started from the menu save their output into
-`~/.pii-scrubber/outputs`, named `<original name>_scrubbed.txt` or
-`<original name>_redacted<ext>`, deduped with a `(1)`, `(2)`, ... suffix
-if a name's already taken so nothing is ever silently overwritten.
-`pii-scrubber list` shows everything currently stored in both folders.
+headers, caps uploads at 100 MB (`PII_SCRUBBER_MAX_MB`), and deletes its temp files on exit.
 
 #### `pii-scrubber doctor`
 
@@ -182,7 +167,7 @@ redact_file("intake.pdf", output_path="intake_clean.pdf")
 redact_file("intake.pdf", ocr=True)
 # also OCRs embedded images (scanned IDs, screenshots) and blacks out
 # any image whose recognized text contains PII. Requires the `ocr` extra
-# (pip install "pii-scrubber[ocr]", no system install) - off by default.
+# (bundled, no system install) - off by default.
 
 redact_file("intake.pdf", open_after=True)
 # launches the redacted file in its default app once written, so you can

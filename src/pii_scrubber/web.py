@@ -6,6 +6,7 @@ deleted when the server stops.
 """
 
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -16,14 +17,27 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
-from .core import scrub_file
+from .diagnostics import ensure_ner_ready
 from .extractors import extract_text
 from .image_redact import IMAGE_SUFFIXES
 from .redact import redact_file
 
 SUPPORTED = sorted({".txt", ".md", ".html", ".htm", ".pdf", ".docx", ".csv", ".json"} | IMAGE_SUFFIXES)
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_UPLOAD_MB = int(os.environ.get("PII_SCRUBBER_MAX_MB", "100"))
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 PREVIEW_CHARS = 6000
+
+
+# Name/place detection needs spaCy's small English model. It is fetched once on
+# first run in the background; if that can't happen we fall back to rules-only
+# (emails, phones, IDs...) and tell the user, instead of failing.
+_ner = {"ready": threading.Event(), "ok": False, "detail": ""}
+
+
+def prepare_ner() -> None:
+    result = ensure_ner_ready()
+    _ner["ok"], _ner["detail"] = result.ok, result.detail
+    _ner["ready"].set()
 
 
 def safe_name(raw: str) -> str:
@@ -46,8 +60,15 @@ def process_upload(workdir: Path, filename: str, data: bytes, use_ner: bool, ocr
     src.write_bytes(data)
     out = jobdir / f"{Path(name).stem}_redacted{suffix}"
 
-    redact_file(src, output_path=out, use_ner=use_ner, ocr=ocr)
-    counts = scrub_file(src, use_ner=use_ner).counts
+    ner_note = ""
+    if use_ner:
+        _ner["ready"].wait(timeout=900)
+        if not _ner["ok"]:
+            use_ner = False
+            ner_note = "Name/place detection isn't available on this machine, so only pattern-based PII (emails, phones, IDs...) was removed."
+
+    counts: dict = {}
+    redact_file(src, output_path=out, use_ner=use_ner, ocr=ocr, stats=counts)
     src.unlink()  # keep only the redacted copy on disk
 
     is_image = suffix in IMAGE_SUFFIXES
@@ -64,6 +85,7 @@ def process_upload(workdir: Path, filename: str, data: bytes, use_ner: bool, ocr
         "total": sum(counts.values()),
         "is_image": is_image,
         "preview": preview,
+        "note": ner_note,
     }
 
 
@@ -104,8 +126,11 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._json(403, {"error": "forbidden"})
         path = urlparse(self.path).path
+        if path == "/api/status":
+            return self._json(200, {"ner_ready": _ner["ready"].is_set(), "ner_ok": _ner["ok"], "max_mb": MAX_UPLOAD_MB})
         if path == "/":
-            return self._send(200, PAGE.replace("__SUPPORTED__", ", ".join(SUPPORTED)).encode(), "text/html; charset=utf-8")
+            page = PAGE.replace("__SUPPORTED__", ", ".join(SUPPORTED)).replace("__MAX_MB__", str(MAX_UPLOAD_MB))
+            return self._send(200, page.encode(), "text/html; charset=utf-8")
         m = re.fullmatch(r"/files/([0-9a-f]{32})", path)
         if m:
             jobdir = self.workdir / m.group(1)
@@ -139,22 +164,26 @@ class _Handler(BaseHTTPRequestHandler):
             result = process_upload(
                 self.workdir, filename, data,
                 use_ner=self.headers.get("X-Use-Ner", "1") == "1",
-                ocr=self.headers.get("X-Ocr", "0") == "1",
+                ocr=self.headers.get("X-Ocr", "1") == "1",
             )
         except Exception as exc:  # surface a readable message to the UI
             return self._json(422, {"error": str(exc)})
         self._json(200, result)
 
 
-def make_server(port: int = 8765) -> tuple[ThreadingHTTPServer, Path]:
+def make_server(port: int = 8765, prepare: bool = False) -> tuple[ThreadingHTTPServer, Path]:
     workdir = Path(tempfile.mkdtemp(prefix="pii-scrubber-web-"))
+    if prepare:
+        threading.Thread(target=prepare_ner, daemon=True).start()
+    else:
+        _ner["ready"].set()  # callers that never need NER (tests) don't wait
     handler = type("Handler", (_Handler,), {"workdir": workdir})
     return ThreadingHTTPServer(("127.0.0.1", port), handler), workdir
 
 
 def serve(port: int = 8765, open_browser: bool = True) -> None:
     try:
-        server, workdir = make_server(port)
+        server, workdir = make_server(port, prepare=True)
     except OSError as exc:
         raise SystemExit(f"Could not start on port {port} ({exc.strerror}). Try another: pii-scrubber web --port 9000")
     url = f"http://127.0.0.1:{server.server_address[1]}/"
@@ -193,7 +222,7 @@ ol.steps b{display:block;color:var(--accent)}
 .item h3{margin:0;font-size:1rem;word-break:break-all}.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 .status{color:var(--mute);font-size:.92rem}.err{color:var(--bad)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.chip{background:color-mix(in srgb,var(--accent) 14%,transparent);border-radius:999px;padding:2px 10px;font-size:.85rem}
-.none{color:var(--warn)}
+.none{color:var(--warn)}.warn{color:var(--warn);font-size:.9rem;margin-top:8px}#status{margin:4px 0 0}
 a.btn,button.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 14px;font:inherit;text-decoration:none;cursor:pointer}
 a.btn:hover{filter:brightness(1.1)}
 pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;white-space:pre-wrap;max-height:260px;overflow:auto;font-size:.85rem}
@@ -215,30 +244,61 @@ details summary{cursor:pointer;color:var(--mute)}
 
 <div class="opts">
   <label><input type="checkbox" id="ner" checked><span>Detect names, places &amp; organisations<small>Slower; catches free-text names. Turn off for rules-only (emails, phones, IDs).</small></span></label>
-  <label><input type="checkbox" id="ocr"><span>Scan images inside PDFs<small>Needs the ocr extra. Images you upload directly are always scanned.</small></span></label>
+  <label><input type="checkbox" id="ocr" checked><span>Scan images inside PDFs<small>Slower. Images you upload directly are always scanned.</small></span></label>
 </div>
 
+<p id="status" class="status" aria-live="polite"></p>
 <div id="list" aria-live="polite"></div>
 
-<p class="note"><b>Always double-check the result.</b> No scrubber catches everything &mdash; look over each redacted file before you share it. Files are processed locally, held in a temporary folder, and deleted when you stop the app. Supported: __SUPPORTED__.</p>
+<p class="note"><b>Always double-check the result.</b> No scrubber catches everything &mdash; look over each redacted file before you share it. Files are processed locally, held in a temporary folder, and deleted when you stop the app. Supported: __SUPPORTED__. Images larger than __MAX_MB__&nbsp;MB are automatically resized to fit.</p>
 </main>
 <script>
 const $=s=>document.querySelector(s), drop=$('#drop'), list=$('#list');
 function el(t,p={},...k){const e=document.createElement(t);for(const[a,v]of Object.entries(p)){if(a==='class')e.className=v;else if(a==='text')e.textContent=v;else e.setAttribute(a,v)}k.forEach(c=>e.append(c));return e}
 ['dragenter','dragover'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.classList.remove('over')}));
-drop.addEventListener('drop',e=>handle(e.dataTransfer.files));
+drop.addEventListener('drop',e=>handle([...e.dataTransfer.files]));
 // don't let a missed drop navigate the browser away from the page
 ['dragover','drop'].forEach(n=>window.addEventListener(n,e=>e.preventDefault()));
-$('#file').addEventListener('change',e=>{handle(e.target.files);e.target.value=''});
+$('#file').addEventListener('change',e=>{const picked=[...e.target.files];e.target.value='';handle(picked)});
+const MAX=__MAX_MB__*1024*1024, IMG=/\.(png|jpe?g|webp|bmp|tiff?)$/i;
+async function pollStatus(){
+  try{const s=await (await fetch('/api/status')).json();
+    if(!s.ner_ready){$('#status').textContent='Setting up name detection (first run only, one-time download)\u2026';setTimeout(pollStatus,2000)}
+    else if(!s.ner_ok){$('#status').textContent='Name detection unavailable here \u2014 emails, phones, IDs and similar are still removed.';$('#ner').checked=false}
+    else $('#status').textContent=''}catch(e){}
+}
+pollStatus();
+// Over-size images: keep full resolution if at all possible. Order tried:
+// 1) same format  2) high-quality JPEG at full size  3) gradually smaller JPEG.
+async function fitImage(f){
+  const bmp=await createImageBitmap(f), W=bmp.width, H=bmp.height, lim=MAX*0.98;
+  const enc=async(scale,type,q)=>{const c=document.createElement('canvas');c.width=Math.max(1,Math.round(W*scale));c.height=Math.max(1,Math.round(H*scale));
+    const x=c.getContext('2d');if(type==='image/jpeg'){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}x.drawImage(bmp,0,0,c.width,c.height);
+    return{blob:await new Promise(r=>c.toBlob(r,type,q)),w:c.width,h:c.height}};
+  const same=/\.png$/i.test(f.name)?'image/png':/\.webp$/i.test(f.name)?'image/webp':'image/jpeg';
+  let r=await enc(1,same,0.95);
+  if(r.blob&&r.blob.size<=lim)return{blob:r.blob,name:f.name,note:'Re-compressed to fit the '+(MAX/1048576|0)+' MB limit (same size, same format).'};
+  for(let scale=1;scale>0.05;scale*=0.9){
+    r=await enc(scale,'image/jpeg',0.95);
+    if(r.blob&&r.blob.size<=lim)return{blob:r.blob,name:f.name.replace(/\.[^.]+$/,'')+'.jpg',
+      note:(scale===1?'Converted to high-quality JPEG':'Resized '+W+'\u00d7'+H+' \u2192 '+r.w+'\u00d7'+r.h+' (high-quality JPEG)')+' to fit the '+(MAX/1048576|0)+' MB limit.'};
+  }
+  throw new Error('Could not shrink this image enough to fit.');
+}
 async function handle(files){for(const f of files)await one(f)}
 async function one(f){
   const status=el('span',{class:'status'}),title=el('h3',{text:f.name}),body=el('div');
   const item=el('div',{class:'item'},el('div',{class:'row'},title,status),body);
   list.prepend(item);
-  status.append(el('span',{class:'spin'}),'Scrubbing…');
+  status.append(el('span',{class:'spin'}),'Scrubbing… (big images can take a minute)');
   try{
-    const r=await fetch('/api/redact',{method:'POST',body:f,headers:{'X-Filename':encodeURIComponent(f.name),'X-Use-Ner':$('#ner').checked?'1':'0','X-Ocr':$('#ocr').checked?'1':'0'}});
+    let payload=f, fitNote='', sendName=f.name;
+    if(f.size>MAX){
+      if(!IMG.test(f.name))throw new Error('This file is over the '+(MAX/1048576|0)+' MB limit and can\u2019t be auto-shrunk.');
+      status.lastChild.textContent='Shrinking to fit…'; const r2=await fitImage(f); payload=r2.blob; fitNote=r2.note; sendName=r2.name;
+    }
+    const r=await fetch('/api/redact',{method:'POST',body:payload,headers:{'X-Filename':encodeURIComponent(sendName),'X-Use-Ner':$('#ner').checked?'1':'0','X-Ocr':$('#ocr').checked?'1':'0'}});
     const j=await r.json(); if(!r.ok) throw new Error(j.error||'Something went wrong');
     status.textContent='Done'; title.textContent=f.name;
     const url='/files/'+j.id;
@@ -246,6 +306,7 @@ async function one(f){
       j.total?el('span',{text:j.total+' item'+(j.total>1?'s':'')+' redacted'}):el('span',{class:'none',text:'Nothing detected — review it manually before sharing.'}),
       el('a',{class:'btn',href:url,download:j.name,text:'Download '+j.name})));
     if(j.total)body.append(el('div',{class:'chips'},...Object.entries(j.counts).sort().map(([k,v])=>el('span',{class:'chip',text:k+' × '+v}))));
+    for(const n of [fitNote,j.note])if(n)body.append(el('div',{class:'warn',text:n}));
     if(j.is_image)body.append(el('img',{class:'prev',src:url,alt:'Redacted preview of '+j.name}));
     else if(j.preview)body.append(el('details',{open:''},el('summary',{text:'Preview of redacted text'}),el('pre',{text:j.preview})));
   }catch(e){status.className='status err';status.textContent='Failed: '+e.message}

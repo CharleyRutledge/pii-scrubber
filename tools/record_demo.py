@@ -191,17 +191,6 @@ def _build_steps(python_exe: str) -> list[_Step]:
             "pii-scrubber doctor",
         )
     )
-    steps.append(
-        _Step(
-            "The interactive menu (also launched by running `pii-scrubber` "
-            "with no command) - pick an action instead of remembering "
-            "flags. Exiting immediately here (choice 0) since the other "
-            "options touch your local ~/.pii-scrubber folder.",
-            [*cli, "menu"],
-            "pii-scrubber menu",
-            stdin="0\n",
-        )
-    )
     return steps
 
 
@@ -309,9 +298,9 @@ def _render_markdown(steps: list[_Step]) -> str:
         "",
         "![demo](assets/demo.gif)",
         "",
-        "`upload` and `list` aren't shown below since their output includes "
-        "your local `~/.pii-scrubber` path - see the "
-        "[Usage](../README.md#usage) section of the README for those.",
+        "The easiest way to use pii-scrubber is the drag-and-drop page: run "
+        "`pii-scrubber` and drop your files onto it. This walkthrough covers the "
+        "command line for scripting; see the [README](../README.md#web-interface).",
         "",
     ]
     for i, step in enumerate(steps, start=1):

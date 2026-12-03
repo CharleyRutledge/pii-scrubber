@@ -40,6 +40,37 @@ def check_ner_available() -> NerCheckResult:
     return NerCheckResult(ok=True, detail="spaCy NER model loaded fine.")
 
 
+def ensure_ner_ready(auto_download: bool = True, model: str = "en_core_web_sm") -> NerCheckResult:
+    """Make sure the NER model is usable, downloading it once if missing.
+
+    The download is a one-time fetch of spaCy's small English model (~12 MB);
+    afterwards everything runs offline. On any failure the caller should fall
+    back to rules-only detection rather than error out.
+    """
+    result = check_ner_available()
+    if result.ok or not auto_download or result.blocked_by_app_control:
+        return result
+    try:
+        import subprocess
+
+        subprocess.run(
+            [sys.executable, "-m", "spacy", "download", model],
+            check=True, capture_output=True, timeout=600,
+        )
+        # Make the freshly installed model visible to this running process.
+        import importlib
+        import site
+
+        importlib.invalidate_caches()
+        for path in site.getsitepackages() + [site.getusersitepackages()]:
+            if path not in sys.path:
+                sys.path.append(path)
+    except Exception as exc:
+        return NerCheckResult(ok=False, detail=f"Automatic model download failed: {exc}",
+                              blocked_by_app_control=False)
+    return check_ner_available()
+
+
 def open_smart_app_control_settings() -> bool:
     """Launch the Windows Security "Smart App Control" settings page.
 

@@ -26,19 +26,20 @@ def redact_file(
     use_ner: bool = True,
     ner_model: str = "en_core_web_sm",
     ner_labels: set[str] | None = None,
-    ocr: bool = False,
+    ocr: bool = True,
     open_after: bool = False,
+    stats: dict | None = None,
 ) -> Path:
     """Write a redacted copy of `path` in the same file format and return its path.
 
     If `output_path` is omitted, writes next to the original as
     "<stem>_redacted<suffix>".
 
-    `ocr` (PDF only) additionally OCRs embedded images and fully blacks out
-    any image whose recognized text contains PII (e.g. a photographed ID or
-    a screenshot). Requires the `ocr` extra (pip only) -
-    see `pii_scrubber.ocr` for setup. Off by default since it's slower and
-    pulls in an extra system dependency.
+    `ocr` (PDF only, on by default) OCRs embedded images (scanned pages,
+    photographed IDs, screenshots) and boxes out just the PII found in them.
+    OCR is bundled with the install; pass ocr=False to skip it for speed.
+
+    `stats`, if given, is filled in with {label: count} of everything redacted.
 
     `open_after` launches the redacted file in whatever app the OS has
     associated with it once writing finishes, so you can immediately
@@ -53,7 +54,9 @@ def redact_file(
     output_path = Path(output_path)
 
     def _scrub(text: str) -> str:
-        return scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels).text
+        result = scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
+        _count(stats, result.entities)
+        return result.text
 
     if suffix in {".txt", ".md"}:
         _redact_plain_text(path, output_path, _scrub)
@@ -66,9 +69,9 @@ def redact_file(
     elif suffix == ".json":
         _redact_json(path, output_path, _scrub)
     elif suffix == ".pdf":
-        _redact_pdf(path, output_path, use_ner, ner_model, ner_labels, ocr)
+        _redact_pdf(path, output_path, use_ner, ner_model, ner_labels, ocr, stats)
     elif suffix in IMAGE_SUFFIXES:
-        redact_image(path, output_path, use_ner=use_ner)
+        redact_image(path, output_path, use_ner=use_ner, stats=stats)
     else:
         raise ValueError(f"Unsupported file type: {suffix}")
 
@@ -78,8 +81,19 @@ def redact_file(
     return output_path
 
 
+def _count(stats: dict | None, entities) -> None:
+    if stats is not None:
+        for e in entities:
+            stats[e.label] = stats.get(e.label, 0) + 1
+
+
 def _redact_plain_text(path: Path, output_path: Path, scrub_fn) -> None:
-    text = path.read_text(encoding="utf-8")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(
+            "This doesn't look like a UTF-8 text file (it may be binary or use another encoding)."
+        ) from exc
     output_path.write_text(scrub_fn(text), encoding="utf-8")
 
 
@@ -161,6 +175,7 @@ def _redact_pdf(
     ner_model: str,
     ner_labels: set[str] | None,
     ocr: bool,
+    stats: dict | None = None,
 ) -> None:
     try:
         import pymupdf as fitz
@@ -178,6 +193,7 @@ def _redact_pdf(
                 result = scrub(
                     page_text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels
                 )
+                _count(stats, result.entities)
                 pii_strings = {e.text for e in result.entities if e.text.strip()}
 
                 for pii_text in pii_strings:
@@ -199,7 +215,7 @@ def _redact_pdf(
             if has_broken_glyphs:
                 if ocr:
                     _redact_page_via_ocr(
-                        page, fitz, use_ner, ner_model, ner_labels
+                        page, fitz, use_ner, ner_model, ner_labels, stats
                     )
                 else:
                     warnings.warn(
@@ -211,14 +227,14 @@ def _redact_pdf(
                     )
 
             if ocr:
-                _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels)
+                _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats)
 
             page.apply_redactions()
 
         doc.save(str(output_path))
 
 
-def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels) -> None:
+def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None) -> None:
     """Fallback for pages whose embedded font can't be decoded cleanly
     (native text extraction yields U+FFFD replacement chars). Rasterizes
     the page and redacts via OCR word bounding boxes instead, so PII isn't
@@ -264,6 +280,7 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels) -> None:
     reconstructed = "".join(parts)
 
     result = scrub(reconstructed, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
+    _count(stats, result.entities)
 
     for entity in result.entities:
         matching_words = [
@@ -287,28 +304,46 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels) -> None:
             page.add_redact_annot(fitz.Rect(x0, y0, x1, y1), fill=(0, 0, 0))
 
 
-def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels) -> None:
-    """OCR each image on the page; if any PII is found in it, black out the
-    whole image region. We can't reliably map OCR'd text back to pixel
-    coordinates within the image, so this over-redacts (whole image, not
-    just the PII substring) rather than risk leaving PII visible.
+def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats=None) -> None:
+    """OCR each image on the page and black out just the words that contain
+    PII (not the whole image), mapping OCR pixel boxes onto the page.
     """
-    from .ocr import ocr_image_bytes
+    from .image_redact import _words_to_text
+    from .ocr import ocr_words_with_boxes
 
     for img in page.get_images(full=True):
         xref = img[0]
         try:
-            image_bytes = doc.extract_image(xref)["image"]
-            ocr_text = ocr_image_bytes(image_bytes)
+            info = doc.extract_image(xref)
+            px_w, px_h = info["width"], info["height"]
+            if px_w < 40 or px_h < 12:
+                continue  # icons/bullets: nothing readable
+            words = ocr_words_with_boxes(info["image"])
         except Exception:
             continue
-
-        if not ocr_text.strip():
+        if not words:
             continue
 
-        result = scrub(ocr_text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
+        text, offsets = _words_to_text(words)
+        result = scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
         if not result.entities:
             continue
+        _count(stats, result.entities)
 
         for rect in page.get_image_rects(xref):
-            page.add_redact_annot(rect, fill=(0, 0, 0))
+            sx, sy = rect.width / px_w, rect.height / px_h
+            for entity in result.entities:
+                hit = [words[i] for s, e, i in offsets if s < entity.end and e > entity.start]
+                by_line: dict[tuple, list[dict]] = {}
+                for w in hit:
+                    by_line.setdefault((w["block_num"], w["line_num"]), []).append(w)
+                for line in by_line.values():
+                    x0 = min(w["left"] for w in line) - 2
+                    y0 = min(w["top"] for w in line) - 2
+                    x1 = max(w["left"] + w["width"] for w in line) + 2
+                    y1 = max(w["top"] + w["height"] for w in line) + 2
+                    page.add_redact_annot(
+                        fitz.Rect(rect.x0 + x0 * sx, rect.y0 + y0 * sy,
+                                  rect.x0 + x1 * sx, rect.y0 + y1 * sy),
+                        fill=(0, 0, 0),
+                    )

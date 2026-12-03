@@ -36,7 +36,7 @@ def redact_file(
 
     `ocr` (PDF only) additionally OCRs embedded images and fully blacks out
     any image whose recognized text contains PII (e.g. a photographed ID or
-    a screenshot). Requires the `ocr` extra and a system Tesseract install -
+    a screenshot). Requires the `ocr` extra (pip only) -
     see `pii_scrubber.ocr` for setup. Off by default since it's slower and
     pulls in an extra system dependency.
 
@@ -205,7 +205,7 @@ def _redact_pdf(
                     warnings.warn(
                         f"Page {page_number + 1} has text the PDF's font can't decode "
                         "properly (shows up as �) - PII inside it may not be fully "
-                        "redacted. Pass ocr=True (requires the `ocr` extra + Tesseract) "
+                        "redacted. Pass ocr=True (requires the `ocr` extra) "
                         "to redact via OCR instead.",
                         stacklevel=2,
                     )

@@ -215,7 +215,7 @@ details summary{cursor:pointer;color:var(--mute)}
 
 <div class="opts">
   <label><input type="checkbox" id="ner" checked><span>Detect names, places &amp; organisations<small>Slower; catches free-text names. Turn off for rules-only (emails, phones, IDs).</small></span></label>
-  <label><input type="checkbox" id="ocr"><span>Scan images inside PDFs<small>Needs Tesseract installed. Images you upload directly are always scanned.</small></span></label>
+  <label><input type="checkbox" id="ocr"><span>Scan images inside PDFs<small>Needs the ocr extra. Images you upload directly are always scanned.</small></span></label>
 </div>
 
 <div id="list" aria-live="polite"></div>

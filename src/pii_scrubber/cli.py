@@ -77,7 +77,7 @@ def scrub(path: str, no_ner: bool, output: str | None, open_after: bool) -> None
 @click.option("--no-ner", is_flag=True, help="Skip spaCy NER, regex rules only.")
 @click.option("--ocr", is_flag=True,
               help="Also OCR embedded PDF images and black out any that contain PII "
-                   "(requires the `ocr` extra + a system Tesseract install).")
+                   "(requires the `ocr` extra: pip install "pii-scrubber[ocr]").")
 @click.option("--open", "open_after", is_flag=True,
               help="Once written, prompt you to choose which app to open the "
                    "redacted file with (Windows) or the OS default app (macOS/Linux).")
@@ -159,7 +159,7 @@ def _menu_redact() -> None:
 
     no_ner = not click.confirm("Use spaCy NER (name/location/organization detection)?", default=True)
     ocr = path.suffix.lower() == ".pdf" and click.confirm(
-        "Also OCR embedded images (requires Tesseract)?", default=False
+        "Also OCR embedded images (requires the `ocr` extra)?", default=False
     )
     open_after = click.confirm("Open the redacted copy once saved?", default=False)
 

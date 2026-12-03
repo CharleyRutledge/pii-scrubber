@@ -2,7 +2,7 @@
 
 Runs OCR over the image, scrubs the recognised text, and paints solid black
 boxes over every word that belongs to a detected PII span. Requires the
-`ocr` extra plus a system Tesseract install (see `pii_scrubber.ocr`).
+`ocr` extra (pure pip, no system install; see `pii_scrubber.ocr`).
 """
 
 from pathlib import Path

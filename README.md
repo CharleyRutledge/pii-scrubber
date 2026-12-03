@@ -63,12 +63,10 @@ Then, from the command line:
 pii-scrubber scrub your_document.pdf
 ```
 
-The `ocr` extra also requires a system Tesseract OCR install (not
-installable via pip):
-
-```powershell
-winget install --id UB-Mannheim.TesseractOCR
-```
+The `ocr` extra is pure pip: it bundles [RapidOCR](https://github.com/RapidAI/RapidOCR)
+and its models (~30 MB), so image/screenshot OCR works offline with no
+system install. (If RapidOCR is missing but `pytesseract` and a Tesseract
+binary are present, those are used as a fallback.)
 
 ## Usage
 
@@ -102,7 +100,7 @@ pii-scrubber web --port 9000 --no-browser
 Drag files onto the page (or click it to pick them), and each one is
 redacted in its original format with a per-type count, a preview, and a
 download button. Images (`.png .jpg .jpeg .webp .bmp .tif .tiff`) are OCR'd
-and PII is covered with black boxes (needs the `ocr` extra + Tesseract).
+and PII is covered with black boxes (needs the `ocr` extra).
 The server binds to `127.0.0.1` only, rejects non-local `Host`/`Origin`
 headers, caps uploads at 50 MB, and deletes its temp files on exit.
 
@@ -184,7 +182,7 @@ redact_file("intake.pdf", output_path="intake_clean.pdf")
 redact_file("intake.pdf", ocr=True)
 # also OCRs embedded images (scanned IDs, screenshots) and blacks out
 # any image whose recognized text contains PII. Requires the `ocr` extra
-# and a system Tesseract install (see below) - off by default.
+# (pip install "pii-scrubber[ocr]", no system install) - off by default.
 
 redact_file("intake.pdf", open_after=True)
 # launches the redacted file in its default app once written, so you can

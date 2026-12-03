@@ -84,7 +84,7 @@ def test_bad_job_id_404(server):
 
 
 def test_image_redaction_boxes_pii(tmp_path, monkeypatch):
-    """OCR is mocked (Tesseract isn't required to test the box logic)."""
+    """OCR is mocked (box logic only; see test_ocr_e2e for real OCR)."""
     img = Image.new("RGB", (300, 60), "white")
     ImageDraw.Draw(img).rectangle([10, 10, 140, 40], fill="red")  # stands in for the email
     src, out = tmp_path / "s.png", tmp_path / "o.png"

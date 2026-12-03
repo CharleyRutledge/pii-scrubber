@@ -19,7 +19,7 @@ stripped") without attaching real documents or real PII values.
   redacted output before sharing it, especially for anything sensitive.
 - **This tool does not call any external service.** Detection runs
   entirely locally (regex + a local spaCy model; OCR, if enabled, runs
-  against a local Tesseract install). No document content, file paths, or
+  against a local bundled model). No document content, file paths, or
   detected entities are sent anywhere by this library.
 - **This is not legal or compliance advice.** Whether a given redaction
   is sufficient for GDPR, HIPAA, or another regulatory regime depends on

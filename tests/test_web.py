@@ -102,3 +102,26 @@ def test_image_redaction_boxes_pii(tmp_path, monkeypatch):
     res = Image.open(out).convert("RGB")
     assert res.getpixel((70, 25)) == (0, 0, 0)       # PII covered
     assert res.getpixel((290, 55)) == (255, 255, 255)  # rest untouched
+
+
+def test_image_redaction_respects_exif_rotation(tmp_path, monkeypatch):
+    """OCR must see the same upright frame the boxes are drawn on."""
+    import io
+
+    img = Image.new("RGB", (400, 100), "white")
+    exif = img.getexif()
+    exif[0x0112] = 6  # rotate 90 CW on display -> upright size is 100x400
+    src, out = tmp_path / "r.jpg", tmp_path / "o.jpg"
+    img.save(src, "JPEG", exif=exif)
+    seen = {}
+
+    def fake(b):
+        seen["size"] = Image.open(io.BytesIO(b)).size
+        return [{"text": "jane.doe@example.com", "left": 10, "top": 300, "width": 80, "height": 20,
+                 "block_num": 1, "line_num": 1}]
+
+    monkeypatch.setattr("pii_scrubber.ocr.ocr_words_with_boxes", fake)
+    assert image_redact.redact_image(src, out, use_ner=False) == 1
+    assert seen["size"] == (100, 400)
+    res = Image.open(out).convert("L")
+    assert res.size == (100, 400) and res.getpixel((50, 310)) < 40

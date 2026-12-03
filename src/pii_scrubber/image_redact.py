@@ -46,16 +46,22 @@ def ocr_scrub(image_bytes: bytes, use_ner: bool = True) -> tuple[ScrubResult, li
 def redact_image(path: str | Path, output_path: str | Path, use_ner: bool = True) -> int:
     """Write a copy of the image at `path` with PII boxed out. Returns the
     number of PII entities found."""
+    from io import BytesIO
+
     from PIL import Image, ImageDraw, ImageOps
 
     path, output_path = Path(path), Path(output_path)
-    image_bytes = path.read_bytes()
-    result, words, offsets = ocr_scrub(image_bytes, use_ner=use_ner)
 
     with Image.open(path) as img:
-        img = ImageOps.exif_transpose(img)  # match the orientation OCR saw
-        fmt = img.format
-        out = img.convert("RGB") if output_path.suffix.lower() in {".jpg", ".jpeg"} else img.copy()
+        # Apply EXIF rotation *first* and OCR that same upright image, so the
+        # OCR pixel coordinates and the boxes we draw share one frame.
+        upright = ImageOps.exif_transpose(img)
+        buf = BytesIO()
+        upright.convert("RGB").save(buf, "PNG")
+        result, words, offsets = ocr_scrub(buf.getvalue(), use_ner=use_ner)
+        # Palette/bilevel images can't hold a guaranteed-black box; use RGB.
+        needs_rgb = output_path.suffix.lower() in {".jpg", ".jpeg"} or upright.mode in {"P", "1"}
+        out = upright.convert("RGB") if needs_rgb else upright.copy()
         draw = ImageDraw.Draw(out)
         for entity in result.entities:
             hit = [words[i] for s, e, i in offsets if s < entity.end and e > entity.start]

@@ -1,0 +1,14 @@
+- title: Get started
+  pages:
+    - {title: Overview, path: /}
+    - {title: Install, path: /install/}
+    - {title: Quick start, path: /quick-start/}
+- title: Guides
+  pages:
+    - {title: What it finds, path: /detects/}
+    - {title: Limits, path: /limits/}
+    - {title: Privacy, path: /privacy/}
+- title: Reference
+  pages:
+    - {title: Commands, path: /commands/}
+    - {title: Python, path: /python/}

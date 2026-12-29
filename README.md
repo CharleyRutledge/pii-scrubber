@@ -12,8 +12,21 @@ from documents and images **before** you paste or upload them somewhere else.
 
 ## Quick start
 
+**macOS and Linux**
+
 ```bash
-pip install pii-scrubber
+curl -fsSL https://raw.githubusercontent.com/CharleyRutledge/pii-scrubber/main/install.sh | bash
+```
+
+**Windows (PowerShell)**
+
+```powershell
+irm https://raw.githubusercontent.com/CharleyRutledge/pii-scrubber/main/install.ps1 | iex
+```
+
+No Python or admin rights needed. Then run:
+
+```bash
 pii-scrubber
 ```
 
@@ -23,9 +36,12 @@ Your browser opens a page. Then:
 2. **Wait a moment** while they're scrubbed.
 3. **Check the preview and click Download.**
 
-That's all the setup. The first run downloads a small language model once (about 12 MB);
-after that it works offline. If the download isn't possible, it still removes emails,
-phone numbers and IDs, and tells you.
+To update, run `pii-scrubber update`. To remove it, run `pii-scrubber uninstall`.
+See [the docs](https://charleyrutledge.github.io/pii-scrubber/) for more.
+
+**Already have Python 3.10+?** `pip install pii-scrubber` works too. The first run then
+downloads a small language model once (about 12 MB); after that it works offline. If the
+download isn't possible, it still removes emails, phone numbers and IDs, and tells you.
 
 **Works with:** PDF, Word (.docx), text, Markdown, HTML, CSV, JSON, and images
 (PNG, JPG, WEBP, BMP, TIFF, GIF), including scanned pages and screenshots.
@@ -45,6 +61,8 @@ pii-scrubber redact report.pdf --no-ner   # skip name detection (faster)
 `pii-scrubber web --port 9000` picks another port; `pii-scrubber doctor` checks name detection.
 
 ## Python
+
+Install with `pip install pii-scrubber`, then:
 
 ```python
 from pii_scrubber import scrub, redact_file

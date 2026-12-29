@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if page.url == "/" %}PII Scrubber: remove personal information from files{% else %}{{ page.title }} - PII Scrubber{% endif %}</title>
+<meta name="description" content="{{ page.description | default: site.description }}">
+<meta property="og:title" content="{% if page.url == "/" %}PII Scrubber{% else %}{{ page.title }} - PII Scrubber{% endif %}">
+<meta property="og:description" content="{{ page.description | default: site.description }}">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="{{ '/images/logo.svg' | relative_url }}">
+<link rel="preload" href="{{ '/assets/fonts/inter.woff2' | relative_url }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
+<script>
+document.documentElement.classList.add("js");
+try { const saved = localStorage.getItem("theme"); if (saved) document.documentElement.dataset.theme = saved; } catch {}
+</script>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+  <a class="brand" href="{{ '/' | relative_url }}">
+    <svg viewBox="0 0 256 224" aria-hidden="true">
+      <path fill="currentColor" d="M58 8h92l48 48v160H58z"/>
+      <path class="bar-mark" d="M20 104h216v44H20z"/>
+    </svg>
+    <span>PII Scrubber</span>
+  </a>
+  <nav class="links" aria-label="Main">
+    <a href="{{ '/' | relative_url }}" aria-current="page">Docs</a>
+    <a href="https://github.com/{{ site.repository }}/releases">Releases</a>
+    <a href="https://pypi.org/project/pii-scrubber/">PyPI</a>
+  </nav>
+  <div class="tools">
+    <button class="search-open" type="button" aria-label="Search docs">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      <span>Search docs</span><kbd>/</kbd>
+    </button>
+    <button class="theme" type="button" aria-label="Switch between light and dark">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path class="half" d="M8 2.5a5.5 5.5 0 0 1 0 11z"/></svg>
+    </button>
+    <a class="pill" href="https://github.com/{{ site.repository }}">GitHub</a>
+    <button class="menu" type="button" aria-expanded="false" aria-controls="side">Menu</button>
+  </div>
+</header>
+<div class="frame">
+  <aside class="side" id="side">
+    <nav aria-label="Documentation">
+      {%- for group in site.data.nav %}
+      <h2>{{ group.title }}</h2>
+      <ul>
+        {%- for item in group.pages %}
+        <li><a href="{{ item.path | relative_url }}"{% if item.path == page.url %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+        {%- endfor %}
+      </ul>
+      {%- endfor %}
+    </nav>
+  </aside>
+  <main id="content">
+    <p class="crumb">{{ page.section }}</p>
+    <h1>{{ page.heading | default: page.title }}</h1>
+    {{ content }}
+    {%- assign flat = "" | split: "" %}
+    {%- for group in site.data.nav %}{% assign flat = flat | concat: group.pages %}{% endfor %}
+    {%- for item in flat %}
+      {%- if item.path == page.url %}
+        {%- assign before = forloop.index0 | minus: 1 %}{% assign after = forloop.index %}
+        <nav class="pager" aria-label="Next and previous">
+          {% if before >= 0 %}<a href="{{ flat[before].path | relative_url }}"><small>Previous</small>{{ flat[before].title }}</a>{% endif %}
+          {% if flat[after] %}<a class="next" href="{{ flat[after].path | relative_url }}"><small>Next</small>{{ flat[after].title }}</a>{% endif %}
+        </nav>
+      {%- endif %}
+    {%- endfor %}
+    <footer>PII Scrubber is open source under the <a href="https://github.com/{{ site.repository }}/blob/main/LICENSE">MIT license</a>.</footer>
+  </main>
+  <aside class="toc" aria-label="On this page" hidden>
+    <p>On this page</p>
+    <ul></ul>
+    <a class="edit" href="https://github.com/{{ site.repository }}/edit/main/docs/{{ page.path }}">Edit this page</a>
+  </aside>
+</div>
+<dialog class="finder" aria-label="Search docs">
+  <input type="search" placeholder="Search docs" aria-label="Search docs" autocomplete="off">
+  <ul></ul>
+</dialog>
+<script src="{{ '/assets/site.js' | relative_url }}" data-index="{{ '/search.json' | relative_url }}"></script>
+</body>
+</html>

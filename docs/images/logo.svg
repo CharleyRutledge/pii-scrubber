@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="PII Scrubber: a page with a line blacked out">
+  <rect width="256" height="256" rx="56" fill="#2457d6"/>
+  <path d="M72 40h78l42 42v134H72z" fill="#fff"/>
+  <path d="M150 40v42h42z" fill="#b9cbf7"/>
+  <path d="M92 110h80M92 186h52" stroke="#9aa7c2" stroke-width="12"/>
+  <path d="M52 148h152" stroke="#0b0e16" stroke-width="32"/>
+</svg>

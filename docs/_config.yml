@@ -1,0 +1,11 @@
+title: PII Scrubber
+description: Remove personal information from documents and images on your own computer.
+url: https://charleyrutledge.github.io
+baseurl: /pii-scrubber
+repository: CharleyRutledge/pii-scrubber
+permalink: pretty
+markdown: kramdown
+exclude: [REFERENCE.md, USAGE_WALKTHROUGH.md]
+defaults:
+  - scope: {path: "", type: pages}
+    values: {layout: page}

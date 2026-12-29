@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pii-scrubber"
-version = "0.3.0"
+version = "0.4.0"
 description = "Scrub personally identifiable information from documents using regex rules and spaCy NER."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -42,7 +42,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/CharleyRutledge/pii-scrubber"
+Homepage = "https://charleyrutledge.github.io/pii-scrubber/"
 Repository = "https://github.com/CharleyRutledge/pii-scrubber"
 Issues = "https://github.com/CharleyRutledge/pii-scrubber/issues"
 Changelog = "https://github.com/CharleyRutledge/pii-scrubber/blob/main/CHANGELOG.md"

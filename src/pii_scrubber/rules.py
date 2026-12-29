@@ -189,6 +189,23 @@ _ADDRESS_LINE = re.compile(
     rf"(?:{_ADDRESS_SEP}{_ADDRESS_WORD}){{0,6}}"
 )
 
+_CALENDAR = (
+    "Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August"
+    "|September|October|November|December"
+)
+_FIRM_WORD = rf"(?!(?:{_CALENDAR}|The|And|Dear)\b)[A-Z][A-Za-z'\u2019-]{{1,30}}"
+_FIRMS = [
+    re.compile(rf"\b{_FIRM_WORD}(?:,[ ]{_FIRM_WORD}){{1,3}}[ ]and[ ]{_FIRM_WORD}\b"),
+    re.compile(
+        rf"\b{_FIRM_WORD}(?:[ ]{_FIRM_WORD}){{0,3}}[ ](?:and[ ]Sons|Ltd|Limited|LLC|LLP|Inc|PLC|GmbH|DAC)(?![\w-])"
+    ),
+]
+_SALUTATION = re.compile(
+    r"\bDear[ ](?!(?:Sir|Madam|Valued|Customer|Client|Member|Team|All|Colleagues?|Friends?|Hiring)\b)"
+    r"(?P<value>(?:(?:Mr|Mrs|Ms|Miss|Dr)\.?[ ])?[A-Z][a-z'\u2019-]{1,30}(?:[ ][A-Z][a-z'\u2019-]{1,30}){0,2})"
+    r"(?=[ ]*[,:\n])"
+)
+
 _US_STATE = (
     "A[KLRSZ]|C[AOT]|D[CE]|F[LM]|G[AU]|HI|I[ADLN]|K[SY]|LA|M[ADEHINOPST]|N[CDEHJMVY]|O[HKR]|P[ARW]|RI|S[CD]"
     "|T[NX]|UT|V[AIT]|W[AIVY]"
@@ -303,6 +320,7 @@ _SIMPLE_RULES = [
     ("EIRCODE", _EIRCODE_NO_SPACE),
     ("ADDRESS", _ADDRESS_LINE),
     *(("ADDRESS", pattern) for pattern in _US_ADDRESSES),
+    *(("ORGANIZATION", pattern) for pattern in _FIRMS),
     ("PERSON", _TITLED_NAME),
     ("FILE_PATH", _FILE_URI),
     ("URL", _SCHEME_URL),
@@ -314,6 +332,7 @@ _LABELLED_RULES = [
     ("PHONE", _LABELLED_PHONE),
     ("CREDIT_CARD", _CARD_CODE),
     ("ID_NUMBER", _LABELLED_ID),
+    ("PERSON", _SALUTATION),
 ]
 
 

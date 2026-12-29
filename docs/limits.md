@@ -14,7 +14,8 @@ No scrubber catches everything. Look over each file before you share it.
 - **Names in other languages.** Name detection is trained on English, and is unreliable elsewhere.
 - **Driving licence numbers** are not detected.
 - **Unclear images.** Handwriting and blurred text may not be read, so they can stay visible. Signatures are only found
-  near a label such as "Signature", under a closing such as "Sincerely," or above a printed name.
+  near a label such as "Signature", under a closing such as "Sincerely," or above a printed name. Many signatures on
+  cheques and dense forms are missed. See [Test results]({{ site.baseurl }}/tested/).
 - **Too much removed.** Ordinary words are sometimes taken for a name, and text around a street address can go with it.
 
 The [full list](https://github.com/{{ site.repository }}/blob/main/docs/REFERENCE.md#known-limitations) has the details.

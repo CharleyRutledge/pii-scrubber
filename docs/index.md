@@ -18,6 +18,16 @@ and your files are never uploaded.
 <figcaption><span>A made-up letter. The blacked-out parts are what PII Scrubber removed from it as a PDF.</span><button class="peek" type="button" aria-pressed="false" hidden>Show original</button></figcaption>
 </figure>
 
+## Watch it work
+
+<video controls preload="none" width="1200" height="750" style="max-width:100%;height:auto;border:1px solid var(--line);border-radius:12px" poster="{{ '/assets/tour.png' | relative_url }}">
+  <source src="{{ '/assets/tour.mp4' | relative_url }}" type="video/mp4">
+  <a href="{{ '/assets/tour.mp4' | relative_url }}">Download the video</a>
+</video>
+
+About a minute, with no sound: files dragged into the app, then examples from open test datasets. Everyone in it is made up.
+[How well it did on those datasets]({{ site.baseurl }}/tested/).
+
 ## Install it
 
 On macOS, Linux or WSL:

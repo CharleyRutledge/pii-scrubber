@@ -7,6 +7,7 @@
   pages:
     - {title: What it finds, path: /detects/}
     - {title: Limits, path: /limits/}
+    - {title: Test results, path: /tested/}
     - {title: Privacy, path: /privacy/}
 - title: Reference
   pages:

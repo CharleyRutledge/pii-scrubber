@@ -323,3 +323,31 @@ def test_digits_after_a_decimal_point_are_not_numbers_of_their_own():
     text = "Vacation,849.4111111111111111\nRent,12.44051104359\n"
     assert scrub(text, use_ner=False).text == text
     assert scrub("Card no.4111111111111111", use_ner=False).text == "Card no.[CREDIT_CARD]"
+
+
+@pytest.mark.parametrize(
+    "text, left",
+    [
+        ("the team at Hayden, Calderon and Howell should", "the team at [ORGANIZATION] should"),
+        ("from Jones and Sons today", "from [ORGANIZATION] today"),
+        ("paid Valdez Ltd.", "paid [ORGANIZATION]."),
+        ("Dear Christopher Love,\nyour plan", "Dear [PERSON],\nyour plan"),
+        ("Dear Mrs. Mitchell:", "Dear [PERSON]:"),
+    ],
+)
+def test_firm_names_and_salutations(text, left):
+    assert scrub(text, use_ner=False).text == left
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Open Monday, Tuesday and Friday",
+        "Dear Sir,",
+        "Dear Valued Customer,",
+        "apples, pears and plums",
+        "The fee is limited.",
+    ],
+)
+def test_text_that_only_resembles_a_firm_or_salutation_is_left_alone(text):
+    assert scrub(text, use_ner=False).text == text

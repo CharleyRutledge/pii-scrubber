@@ -76,6 +76,7 @@ figcaption { margin-top: 10px; font-size: 13px; line-height: 20px; color: var(--
 .letter { background: #fff; color: #1b1b1a; border: 1px solid var(--line); border-radius: 12px; padding: clamp(22px, 5vw, 40px); font: 16px/29px Georgia, "Times New Roman", serif; letter-spacing: 0; }
 .letter p:last-child { margin: 0; }
 .letter mark { background: #000; color: #000; padding: 2px 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; overflow-wrap: anywhere; user-select: none; }
+.letter mark a { color: inherit; border: 0; text-decoration: none; pointer-events: none; }
 .letter.open mark { background: #cfdcff; color: #1b1b1a; user-select: auto; }
 .demo figcaption { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .peek { flex: none; padding: 7px 14px; border: 1px solid var(--line); border-radius: 99px; color: var(--strong); font-size: 14px; }

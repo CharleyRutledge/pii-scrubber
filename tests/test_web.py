@@ -150,3 +150,31 @@ def test_oversize_upload_rejected_with_message(server, monkeypatch):
     base, _ = server
     code, res = post(base, "a.txt", b"x" * 100)
     assert code == 413 and "larger than" in res["error"]
+
+
+def test_starting_twice_opens_the_first_one(server, monkeypatch, capsys):
+    from pii_scrubber import web
+
+    _, srv = server
+    opened = []
+    monkeypatch.setattr(web.webbrowser, "open", opened.append)
+    monkeypatch.setattr(web, "make_server", lambda *a, **k: pytest.fail("started a second copy"))
+    port = srv.server_address[1]
+    web.serve(port=port)
+    assert opened == [f"http://127.0.0.1:{port}/"]
+    assert "already running" in capsys.readouterr().out
+
+
+def test_another_program_on_the_port_is_not_mistaken_for_us():
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from pii_scrubber.web import already_running
+
+    other = HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    threading.Thread(target=other.serve_forever, daemon=True).start()
+    try:
+        assert not already_running(other.server_address[1])
+    finally:
+        other.shutdown()
+        other.server_close()
+    assert not already_running(other.server_address[1])

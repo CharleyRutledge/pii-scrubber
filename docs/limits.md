@@ -9,7 +9,8 @@ Always read the result
 No scrubber catches everything. Look over each file before you share it.
 </div>
 
-- **International phone numbers** such as +44 20 7946 0958 are often missed.
+- **Local phone numbers without a country code** are only found in the 3-3-4 pattern, such as 085 555 0142. A number written
+  as 020 7946 0958 is missed, but +44 20 7946 0958 is found.
 - **Names in other languages.** Name detection is trained on English, and is unreliable elsewhere.
 - **Driving licence numbers** are not detected.
 - **Unclear images.** Handwriting and blurred text may not be read.

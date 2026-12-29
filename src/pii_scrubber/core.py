@@ -21,30 +21,43 @@ class ScrubResult:
         return out
 
 
-def _merge_overlaps(matches: list[EntityMatch]) -> list[EntityMatch]:
-    """Keep the longest match wherever matches overlap; regex rules win over
-    NER on an exact tie. Regression: sorting candidates by start position
-    (as this used to) picks whichever match happens to start first, so a
-    short NER PERSON match starting a few characters before a much longer
-    ADDRESS regex match that merely overlaps it (not fully contains it)
-    would get kept first - and the far bigger match got silently dropped
-    entirely for "overlapping an earlier match", not redacted at all. Found
-    via a real bank statement payment reference ("Charley rutledge
-    Elizabeth scanlon 47 quins cottages rossbrien road...") where NER's
-    "Charley" match (chars 16-23) was kept first, and the ADDRESS match
-    covering the whole phrase (chars 20-98) was then dropped as
-    "overlapping" - leaking the entire address and both surnames. Now
-    longest-match-wins regardless of start order, with overlap checked
-    against every match already kept (not just the most recent one), since
-    sorting by length breaks the "kept list is in start order" assumption
-    the old single last_end check relied on.
+def _merge_overlaps(text: str, matches: list[EntityMatch]) -> list[EntityMatch]:
+    """Merge each group of overlapping matches into one span covering all of
+    them, labelled after the longest match (regex rules win over NER on an
+    exact tie, then the earliest start, then rule order).
+
+    Every character of every match ends up redacted. Keeping only the winner
+    leaked whatever part of a losing match stuck out past it: an ADDRESS match
+    ending inside a phone number left the rest of the number readable, and a
+    short NER PERSON match overlapping the start of a long ADDRESS match could
+    drop one or the other.
     """
-    ordered = sorted(matches, key=lambda m: (-(m.end - m.start), m.source != "regex", m.start))
-    kept: list[EntityMatch] = []
-    for m in ordered:
-        if not any(m.start < k.end and k.start < m.end for k in kept):
-            kept.append(m)
-    return sorted(kept, key=lambda m: m.start)
+
+    def rank(m: EntityMatch) -> tuple[int, bool, int]:
+        return (-(m.end - m.start), m.source != "regex", m.start)
+
+    merged: list[EntityMatch] = []
+    group: list[EntityMatch] = []
+    group_end = 0
+
+    def flush() -> None:
+        if group:
+            best = min(group, key=rank)
+            start = group[0].start
+            merged.append(
+                EntityMatch(best.label, text[start:group_end], start, group_end, best.source)
+            )
+
+    for m in sorted(matches, key=lambda m: m.start):
+        if group and m.start < group_end:
+            group.append(m)
+            group_end = max(group_end, m.end)
+        else:
+            flush()
+            group = [m]
+            group_end = m.end
+    flush()
+    return merged
 
 
 _ADDRESS_ADJACENT_LABELS = {"ADDRESS", "EIRCODE"}
@@ -161,7 +174,7 @@ def _scrub_chunk(
         matches += find_ner_matches(text, model_name=ner_model, labels=ner_labels)
     matches += _find_adjacent_location_lines(text, matches)
 
-    merged = _merge_overlaps(matches)
+    merged = _merge_overlaps(text, matches)
     redacted = _redact(text, merged)
     return ScrubResult(text=redacted, entities=merged)
 

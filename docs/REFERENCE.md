@@ -140,8 +140,11 @@ please open an issue or PR.
   swept up. Contributions adding more terms are welcome.
 - **Country/format-specific identifiers you haven't added a rule for won't
   be caught.** The regex rules were built out against real US/Irish
-  documents during development; a national ID format, postal code, or
-  phone format from elsewhere may need its own rule - see
+  documents during development; a national ID format or postal code from
+  elsewhere may need its own rule. International phone numbers are matched
+  when written with a `+` or `00` country code; a national-format number
+  without one is only caught in the 3-3-4 grouping (`085 555 0142` is,
+  `020 7946 0958` is not) - see
   [CONTRIBUTING.md](https://github.com/CharleyRutledge/pii-scrubber/blob/main/CONTRIBUTING.md).
 - **Images rely on OCR.** Text in screenshots, scans and photos is read with
   OCR (on by default) and only the words containing PII are boxed out. Blurry,

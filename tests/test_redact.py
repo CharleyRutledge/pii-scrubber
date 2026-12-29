@@ -154,3 +154,17 @@ def test_redact_does_not_open_by_default(tmp_path, monkeypatch):
     redact_file(src, use_ner=False)
 
     assert opened == []
+
+
+def test_pdf_phone_wrapped_across_lines_is_removed(tmp_path):
+    import pymupdf
+
+    src = tmp_path / "wrapped.pdf"
+    with pymupdf.open() as doc:
+        doc.new_page().insert_text((72, 72), ["Ring +353 85 555", "0142 about 85 items"])
+        doc.save(src)
+    dest = redact_file(src, use_ner=False)
+    with pymupdf.open(dest) as doc:
+        text = doc[0].get_text()
+    assert "353" not in text and "555" not in text and "0142" not in text
+    assert "about 85 items" in text

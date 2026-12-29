@@ -37,7 +37,8 @@ command to your PATH. The folder is `~/.local/share/pii-scrubber` on macOS and L
 pii-scrubber update
 ```
 
-Running the install line again also updates, and does not leave a second copy.
+Running the install line again also updates, and does not leave a second copy. Close PII Scrubber first. If you also
+have a copy from pip, the installer tells you where it is.
 
 ## Remove
 

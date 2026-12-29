@@ -21,6 +21,13 @@ param([switch]$Uninstall)
     $package = if ($env:PII_SCRUBBER_PACKAGE) { $env:PII_SCRUBBER_PACKAGE } else { 'pii-scrubber>=0.3' }
     $model = 'en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl'
 
+    foreach ($i in 1..10) {
+        $open = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$root\", 'OrdinalIgnoreCase') }
+        if (-not $open) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    if ($open) { throw 'PII Scrubber is open. Press Ctrl+C in its window, then try again.' }
+
     if ($Remove) {
         if (Test-Path $root) { Remove-Item $root -Recurse -Force }
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
@@ -75,6 +82,9 @@ param([switch]$Uninstall)
 
         Write-Host ''
         Write-Host "Installed: $version"
+        Get-Command pii-scrubber -All -CommandType Application -ErrorAction SilentlyContinue |
+            Where-Object { $_.Source -ne $exe } |
+            ForEach-Object { Write-Host "Note: there is another copy at $($_.Source). To keep only this one, run: pip uninstall pii-scrubber" }
         Write-Host 'Start it with:  pii-scrubber'
     }
     finally {

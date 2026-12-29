@@ -50,3 +50,14 @@ def test_update_runs_the_installer_and_reports_failure(script_install, monkeypat
 
     monkeypatch.setenv("PII_SCRUBBER_INSTALLER", f"file://{script_install}/missing")
     assert CliRunner().invoke(main, ["update"]).exit_code != 0
+
+
+def test_windows_handover_does_not_pass_on_powershell_7_modules(monkeypatch):
+    calls = []
+    monkeypatch.setenv("PSModulePath", "C:/Program Files/PowerShell/7/Modules")
+    monkeypatch.setattr(selfmanage.subprocess, "Popen", lambda args, **kw: calls.append((args, kw)))
+    selfmanage._run_in_new_window("Invoke-Expression $s")
+    (args, kwargs), = calls
+    assert args[0] == "powershell.exe"
+    assert "PSMODULEPATH" not in {k.upper() for k in kwargs["env"]}
+    assert "PATH" in {k.upper() for k in kwargs["env"]}

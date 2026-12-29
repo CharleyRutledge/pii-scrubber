@@ -31,12 +31,21 @@ def _installer(suffix: str) -> str:
 
 
 def _run_in_new_window(command: str) -> None:
-    """Windows locks running programs, so wait for this one to exit first."""
+    """Windows locks running programs, so wait for this one to exit first.
+
+    PSModulePath is dropped because PowerShell 7 sets it to modules that
+    Windows PowerShell, which runs this, cannot load.
+    """
     wait = f"Wait-Process -Id {os.getpid()},{os.getppid()} -ErrorAction SilentlyContinue"
     fetch = f"$s = (New-Object Net.WebClient).DownloadString('{_installer('.ps1')}')"
-    script = f"{wait}; {fetch}; {command}; Start-Sleep 5"
+    script = (
+        f"{wait}; try {{ {fetch}; {command}; Start-Sleep 5 }} "
+        "catch { Write-Host $_ -ForegroundColor Red; Read-Host 'Press Enter to close' }"
+    )
+    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
     subprocess.Popen(
         ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+        env=env,
         creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
     )
 

@@ -6,7 +6,8 @@ description: Install, update and remove PII Scrubber on macOS, Linux and Windows
 <div class="note" markdown="1">
 What you need
 
-About 1 GB of free disk space. The installer brings its own Python.
+About 1 GB of free disk space. The program uses around 750 MB, mostly for reading text in images and finding names
+without going online. The installer brings its own Python.
 </div>
 
 ## macOS, Linux or WSL

@@ -82,3 +82,33 @@ def test_signature_pasted_into_a_text_pdf_is_removed(tmp_path):
         for image in doc[0].get_images():
             pix = pymupdf.Pixmap(doc, image[0])
             assert min(pix.samples) == 255
+
+
+def _line(text, left, top, line):
+    words, x = [], left
+    for part in text.split():
+        words.append(_word(part, x, top, line))
+        x += 12 * len(part) + 12
+    return words
+
+
+@pytest.mark.parametrize("closing", ["Sincerely,", "Very truly yours,", "Yours faithfully", "Kind regards,"])
+def test_finds_a_signature_under_a_letter_closing(closing):
+    boxes = find_signatures(_page((120, 370)), _line(closing, 100, 290, 1))
+    assert len(boxes) == 1 and _covers(boxes[0], 120, 370)
+
+
+def test_finds_a_signature_above_a_printed_name():
+    words = _line("Please call me with any questions.", 100, 60, 1) + _line("Laura M. Bennett", 100, 420, 2)
+    boxes = find_signatures(_page((120, 370)), words)
+    assert len(boxes) == 1 and _covers(boxes[0], 120, 370)
+
+
+def test_a_drawing_above_ordinary_text_is_left_alone():
+    words = _line("Please call me", 100, 60, 1) + _line("Figure of the sales trend", 100, 420, 2)
+    assert find_signatures(_page((120, 370)), words) == []
+
+
+def test_closing_words_inside_a_sentence_are_not_a_cue():
+    words = _line("She regards this as yours", 100, 290, 1)
+    assert find_signatures(_page((120, 370)), words) == []

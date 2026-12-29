@@ -47,3 +47,15 @@ def test_touching_matches_stay_separate():
     text = "abcdef"
     matches = [EntityMatch("A", "abc", 0, 3, "regex"), EntityMatch("B", "def", 3, 6, "regex")]
     assert _merge_overlaps(text, matches) == matches
+
+
+def test_a_place_repeated_alone_in_other_letters_is_removed(monkeypatch):
+    from pii_scrubber.entities import EntityMatch
+
+    def fake_ner(text, **kwargs):
+        start = text.index("Limerick")
+        return [EntityMatch("LOCATION", "Limerick", start, start + 8, source="ner")]
+
+    monkeypatch.setattr("pii_scrubber.core.find_ner_matches", fake_ner)
+    result = scrub("Presenter\nlimerick\nCounty Limerick\nthe limerick was funny\n")
+    assert result.text == "Presenter\n[LOCATION]\nCounty [LOCATION]\nthe limerick was funny\n"

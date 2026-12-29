@@ -157,3 +157,18 @@ python tools/check_commits.py               # no AI attribution in commits (defa
 
 CI runs the same two checks (`lint` workflow). Commit messages and authors must not
 credit an AI tool (no `Co-Authored-By: Claude`, "Generated with ...", or session links).
+
+## Running the tests with Bazel
+
+CI runs the tests with [Bazel](https://bazel.build), which runs them in parallel and reuses the
+results of tests whose inputs have not changed. Install [Bazelisk](https://github.com/bazelbuild/bazelisk), then:
+
+```bash
+bazel test //...
+```
+
+After changing the dependencies in `pyproject.toml`, update the lock file:
+
+```bash
+uv pip compile --universal --python-version 3.11 --generate-hashes --extra dev --no-emit-package pii-scrubber --custom-compile-command "see CONTRIBUTING.md" pyproject.toml bazel/requirements.in -o bazel/requirements.lock
+```

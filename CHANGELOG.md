@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1 - 2026-12-29
+
+- **Bank statements:** the shop or person on each transaction, and the place next to it, are now removed as `PAYEE`, even when name detection doesn't know them.
+- **Signatures** are now also found under a letter's closing ("Sincerely,") and above a printed name.
+- **Card numbers** followed by an expiry date could be missed completely. They are now removed, with the date and security code.
+- **US addresses** with a state and ZIP code, and military addresses (APO, FPO), are now removed.
+- **Phone numbers** next to a "Tel:" or "Phone:" label, with an extension, or with an unusual country code are now removed.
+- **ID numbers** next to a label such as "Employee ID:" or "Reference number:" are now removed as `ID_NUMBER`.
+- **Firm names** such as "Smith, Jones and Kelly" or "Jones Ltd", and the name after "Dear", are now removed.
+- **A town written again in small letters** on its own line is now removed with the rest of the address.
+- **Long decimals** such as `849.5524480187556` are no longer mistaken for card or ID numbers.
+
 ## 0.5.0 - 2026-12-29
 
 - **Security: redacted PDFs no longer contain the original images.** Text in a scan was blacked out on the page, but the unredacted image was still stored inside the file and could be extracted. **Redact scanned PDFs, and PDFs with images, again if you shared a copy made with an earlier version.** The new files are also much smaller.

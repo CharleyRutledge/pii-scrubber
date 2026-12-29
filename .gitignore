@@ -11,3 +11,5 @@ venv/
 # coverage data
 .coverage
 htmlcov/
+bazel-*
+MODULE.bazel.lock

@@ -1,0 +1,24 @@
+module(name = "pii_scrubber")
+
+bazel_dep(name = "rules_python", version = "2.5.2")
+
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(
+    is_default = True,
+    python_version = "3.11",
+)
+
+pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+pip.parse(
+    experimental_requirement_cycles = {
+        "pymupdf": [
+            "pymupdf",
+            "pymupdf-layout",
+            "pymupdf4llm",
+        ],
+    },
+    hub_name = "pypi",
+    python_version = "3.11",
+    requirements_lock = "//bazel:requirements.lock",
+)
+use_repo(pip, "pypi")

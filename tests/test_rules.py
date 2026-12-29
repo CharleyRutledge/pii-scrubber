@@ -260,3 +260,94 @@ def test_bic_in_a_table_away_from_its_label(text, code):
 def test_words_near_a_bank_label_are_not_bics():
     text = "CUSTOMER BALANCES\nIBAN\nBIC\nIE64IRCE92050112345678\nIRCEIE2D\nDELIVERY"
     assert [m.text for m in find_regex_matches(text) if m.label == "BIC"] == ["IRCEIE2D"]
+
+
+def test_shops_and_places_on_a_bank_statement():
+    text = (
+        "Dec 8, 2026\nNorthbank\n€48.02\nTo: Northbank S.a, Mill On Sh\nCard: 1234\n"
+        "Dec 9, 2026\nTransfer from LAURA BENNETT\n€40.00\n€928.11\nReference: Rent\nFrom: LAURA BENNETT\n"
+        "Dec 9, 2026\nInterest\n€0.10\n€928.21\nDec 10, 2026\n"
+    )
+    assert scrub(text, use_ner=False).text == (
+        "Dec 8, 2026\n[PAYEE]\n€48.02\nTo: [PAYEE]\nCard: 1234\n"
+        "Dec 9, 2026\nTransfer from [PAYEE]\n€40.00\n€928.11\nReference: Rent\nFrom: [PAYEE]\n"
+        "Dec 9, 2026\nInterest\n€0.10\n€928.21\nDec 10, 2026\n"
+    )
+
+
+def test_to_and_from_outside_a_statement_are_not_payees():
+    text = "From: the team\nTo: everyone\nSubject: Lunch\n\nIt costs €12.00 each.\nTo: do"
+    assert scrub(text, use_ner=False).text == text
+
+
+@pytest.mark.parametrize(
+    "text, left",
+    [
+        ("Card 4111 1111 1111 1111 05/34", "Card [CREDIT_CARD]"),
+        ("Card 4222222222222 05/34 today", "Card [CREDIT_CARD] today"),
+        ("378282246310005 11/28\nCID: 6946\n", "[CREDIT_CARD]\n"),
+        ("4111111111111111, exp. date 05/2034, CVV: 123.", "[CREDIT_CARD]."),
+        ("CVC: 598", "CVC: [CREDIT_CARD]"),
+        ("501800000009 05/34", "[CREDIT_CARD]"),
+        ("home (22372 Gentry Rapids Apt. 108\nMorganfurt, NE 46127), call", "home ([ADDRESS]), call"),
+        ("Send to 65604 Jacob Road, West Robertbury, WV 70414-1234.", "Send to [ADDRESS]."),
+        ("at PSC 6990, Box 7976\nAPO AA 47336.", "at [ADDRESS]."),
+        ("number (+01 8922891704),", "number ([PHONE]),"),
+        ("Tel: 4138581484", "Tel: [PHONE]"),
+        ("001 - 275 - 525 - 1562x4213", "[PHONE]"),
+        ("Submission Reference Number: AB1234567", "Submission Reference Number: [ID_NUMBER]"),
+        ("Interviewer ID: 3XCIXOC4 | Team: 2", "Interviewer ID: [ID_NUMBER] | Team: 2"),
+    ],
+)
+def test_card_details_us_addresses_phones_and_labelled_ids(text, left):
+    assert scrub(text, use_ner=False).text == left
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The ID: unknown",
+        "Chapter 12 Reading, PA today",
+        "Version 4 Alpha, OK 5 items",
+        "phone: see page 12",
+        "In 2023 Sales, IN 2024 Sales",
+        "4111 1111 1111 1112 05/34",
+        "Part 501800000009 in stock",
+    ],
+)
+def test_text_that_only_resembles_those_is_left_alone(text):
+    assert scrub(text, use_ner=False).text == text
+
+
+def test_digits_after_a_decimal_point_are_not_numbers_of_their_own():
+    text = "Vacation,849.4111111111111111\nRent,12.44051104359\n"
+    assert scrub(text, use_ner=False).text == text
+    assert scrub("Card no.4111111111111111", use_ner=False).text == "Card no.[CREDIT_CARD]"
+
+
+@pytest.mark.parametrize(
+    "text, left",
+    [
+        ("the team at Hayden, Calderon and Howell should", "the team at [ORGANIZATION] should"),
+        ("from Jones and Sons today", "from [ORGANIZATION] today"),
+        ("paid Valdez Ltd.", "paid [ORGANIZATION]."),
+        ("Dear Christopher Love,\nyour plan", "Dear [PERSON],\nyour plan"),
+        ("Dear Mrs. Mitchell:", "Dear [PERSON]:"),
+    ],
+)
+def test_firm_names_and_salutations(text, left):
+    assert scrub(text, use_ner=False).text == left
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Open Monday, Tuesday and Friday",
+        "Dear Sir,",
+        "Dear Valued Customer,",
+        "apples, pears and plums",
+        "The fee is limited.",
+    ],
+)
+def test_text_that_only_resembles_a_firm_or_salutation_is_left_alone(text):
+    assert scrub(text, use_ner=False).text == text

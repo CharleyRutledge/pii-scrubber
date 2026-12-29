@@ -10,6 +10,10 @@ from documents and images **before** you paste or upload them somewhere else.
 
 **Everything runs on your computer.** No telemetry, and your files are never uploaded.
 
+![Three made-up files are dragged into PII Scrubber and come back with names, card numbers and a signature blacked out](https://raw.githubusercontent.com/CharleyRutledge/pii-scrubber/main/docs/assets/tour.gif)
+
+[Watch the full video](https://charleyrutledge.github.io/pii-scrubber/) · [How well it did on open datasets](https://charleyrutledge.github.io/pii-scrubber/tested/)
+
 ## Quick start
 
 **macOS and Linux**
@@ -46,6 +50,9 @@ The first image or scanned PDF also downloads the part that reads images (about 
 
 **Works with:** PDF, Word (.docx), text, Markdown, HTML, CSV, JSON, and images
 (PNG, JPG, WEBP, BMP, TIFF, GIF), including scanned pages and screenshots.
+It also removes signatures, card and bank details, US addresses and labelled ID numbers. See
+[what it finds](https://charleyrutledge.github.io/pii-scrubber/detects/).
+
 Large images are handled automatically, and results keep the original quality and format.
 
 > **No scrubber catches everything.** Always look over the result before you share it.

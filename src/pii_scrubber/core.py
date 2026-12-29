@@ -1,5 +1,6 @@
 """Core scrub API: merges regex + NER matches and redacts text in place."""
 
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -116,6 +117,24 @@ def _find_adjacent_location_lines(text: str, matches: list[EntityMatch]) -> list
     return found
 
 
+def _find_repeated_place_lines(text: str, matches: list[EntityMatch]) -> list[EntityMatch]:
+    """A line that is only a place found elsewhere, written differently, such
+    as "limerick" in an address block above "Co Limerick".
+    """
+    places = {
+        line.strip().casefold()
+        for m in matches if m.label == "LOCATION"
+        for line in m.text.splitlines() if len(line.strip()) >= 4
+    }
+    if not places:
+        return []
+    return [
+        EntityMatch("LOCATION", m.group(1), *m.span(1), source="heuristic")
+        for m in re.finditer(r"^[ \t]*(\S[^\n]*?)[ \t]*$", text, re.MULTILINE)
+        if m.group(1).casefold() in places
+    ]
+
+
 def _redact(text: str, matches: list[EntityMatch]) -> str:
     out = []
     cursor = 0
@@ -173,6 +192,7 @@ def _scrub_chunk(
     if use_ner:
         matches += find_ner_matches(text, model_name=ner_model, labels=ner_labels)
     matches += _find_adjacent_location_lines(text, matches)
+    matches += _find_repeated_place_lines(text, matches)
 
     merged = _merge_overlaps(text, matches)
     redacted = _redact(text, merged)

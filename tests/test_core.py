@@ -1,3 +1,5 @@
+import pytest
+
 from pii_scrubber.core import _merge_overlaps, scrub
 from pii_scrubber.entities import EntityMatch
 
@@ -49,13 +51,14 @@ def test_touching_matches_stay_separate():
     assert _merge_overlaps(text, matches) == matches
 
 
-def test_a_place_repeated_alone_in_other_letters_is_removed(monkeypatch):
+@pytest.mark.parametrize("label", ["LOCATION", "PERSON"])
+def test_a_place_repeated_alone_in_other_letters_is_removed(monkeypatch, label):
     from pii_scrubber.entities import EntityMatch
 
     def fake_ner(text, **kwargs):
         start = text.index("Limerick")
-        return [EntityMatch("LOCATION", "Limerick", start, start + 8, source="ner")]
+        return [EntityMatch(label, "Limerick", start, start + 8, source="ner")]
 
     monkeypatch.setattr("pii_scrubber.core.find_ner_matches", fake_ner)
     result = scrub("Presenter\nlimerick\nCounty Limerick\nthe limerick was funny\n")
-    assert result.text == "Presenter\n[LOCATION]\nCounty [LOCATION]\nthe limerick was funny\n"
+    assert result.text == f"Presenter\n[LOCATION]\nCounty [{label}]\nthe limerick was funny\n"

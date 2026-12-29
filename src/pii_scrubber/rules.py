@@ -26,7 +26,7 @@ def _luhn_ok(digits: str) -> bool:
     return total % 10 == 0
 
 
-_EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
 _PHONE = re.compile(
     r"(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}(?:[ ]?(?:x|ext\.?)[ ]?\d{1,6})?(?!\d)"
@@ -96,6 +96,10 @@ def _find_international_phones(text: str) -> Iterator[tuple[int, int]]:
 
 
 _SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
+
+_LABELLED_SSN = re.compile(
+    r"\b(?:SSN|social security(?: (?:number|no\.?))?)[ ]?[:=#][ ]?(?P<value>\d{3}[ -]?\d{2}[ -]?\d{4})(?!\d)", re.IGNORECASE
+)
 
 _CREDIT_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,19}(?!\d)")
 
@@ -333,6 +337,7 @@ _LABELLED_RULES = [
     ("CREDIT_CARD", _CARD_CODE),
     ("ID_NUMBER", _LABELLED_ID),
     ("PERSON", _SALUTATION),
+    ("SSN", _LABELLED_SSN),
 ]
 
 

@@ -13,6 +13,7 @@ No scrubber catches everything. Look over each file before you share it.
   as 020 7946 0958 is missed, but +44 20 7946 0958 is found.
 - **Names in other languages.** Name detection is trained on English, and is unreliable elsewhere.
 - **Driving licence numbers** are not detected.
+- **The file name is kept.** `jane_doe.pdf` becomes `jane_doe_redacted.pdf`, so rename it if it says too much.
 - **Unclear images.** Handwriting and blurred text may not be read, so they can stay visible. Signatures are only found
   near a label such as "Signature", under a closing such as "Sincerely," or above a printed name. Many signatures on
   cheques and dense forms are missed. See [Test results]({{ site.baseurl }}/tested/).

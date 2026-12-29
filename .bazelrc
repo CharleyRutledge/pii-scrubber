@@ -1,0 +1,9 @@
+common --enable_bzlmod
+common --disk_cache=~/.cache/pii-scrubber-bazel
+common --repository_cache=~/.cache/pii-scrubber-bazel-downloads
+
+build --incompatible_strict_action_env
+test --test_output=errors
+test --test_env=PYTHONDONTWRITEBYTECODE=1
+build --incompatible_default_to_explicit_init_py
+common --experimental_disk_cache_gc_max_size=2G

@@ -1,0 +1,40 @@
+load("@pypi//:requirements.bzl", "all_requirements")
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
+
+SHARDS = {
+    "test_e2e_recording": 3,
+    "test_matrix": 4,
+}
+
+py_library(
+    name = "pii_scrubber",
+    srcs = glob(["src/pii_scrubber/**/*.py"]),
+    imports = ["src"],
+    deps = all_requirements,
+)
+
+filegroup(
+    name = "python_sources",
+    srcs = glob([
+        "src/**/*.py",
+        "tests/**/*.py",
+        "tools/**/*.py",
+    ]),
+)
+
+[
+    py_test(
+        name = name,
+        size = "medium",
+        srcs = [
+            "//bazel:pytest_runner.py",
+            "tests/%s.py" % name,
+        ],
+        args = ["$(rootpath tests/%s.py)" % name],
+        data = [":python_sources"] if name == "test_check_comments" else glob(["tools/*.py"]),
+        main = "//bazel:pytest_runner.py",
+        shard_count = SHARDS.get(name),
+        deps = [":pii_scrubber"],
+    )
+    for name in [f[len("tests/"):-len(".py")] for f in glob(["tests/test_*.py"])]
+]

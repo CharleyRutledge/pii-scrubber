@@ -1,3 +1,6 @@
+import pytest
+
+from pii_scrubber.core import scrub
 from pii_scrubber.rules import find_regex_matches
 
 
@@ -114,3 +117,98 @@ def test_bic_requires_a_label_not_just_the_shape():
 def test_bic_invalid_country_code_rejected():
     matches = find_regex_matches("BIC: REVOZZ23")
     assert not any(m.label == "BIC" for m in matches)
+
+
+@pytest.mark.parametrize(
+    "number",
+    [
+        "+353 85 555 0142",
+        "+44 20 7946 0958",
+        "+353 1 555 0142",
+        "+353855550142",
+        "+353-85-555-0142",
+        "+353 85\u00a0555\u00a00142",
+        "+44 (0)20 7946 0958",
+        "(+353) 85 555 0142",
+        "+1 (555) 123-4567",
+        "+49 30 901820",
+        "00353 85 555 0142",
+        "0044 20 7946 0958",
+    ],
+)
+def test_international_phone_fully_redacted(number):
+    result = scrub(f"Call {number}, thanks.", use_ner=False)
+    assert result.text == "Call [PHONE], thanks."
+
+
+def test_consecutive_international_phones_are_separate_matches():
+    result = scrub("00353 85 555 0142 00353 85 555 0143", use_ner=False)
+    assert result.text == "[PHONE] [PHONE]"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ref 353855550142",
+        "Ref 00123456789",
+        "Ref +1234567890123456789",
+        "Ref +999 85 555 0142",
+        "Growth of +20 000 000 units",
+        "At 2024-01-01T10:00:00+00:00",
+        "Ref 1234 0044 3456 7890",
+        "CPF 001.234.567-89",
+        "+353 85\n555 0142",
+    ],
+)
+def test_international_phone_ignores_other_digit_runs(text):
+    assert not any(m.label == "PHONE" for m in find_regex_matches(text))
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("IBAN GB29 NWBK 6016 1331 9268 19", "IBAN [IBAN]"),
+        ("Card 4111 1111 1111 1111", "Card [CREDIT_CARD]"),
+        ("SSN 123-45-6789", "SSN [SSN]"),
+    ],
+)
+def test_international_phone_does_not_relabel_other_identifiers(text, expected):
+    assert scrub(text, use_ner=False).text == expected
+
+
+def test_address_in_prose_leaves_surrounding_words_and_phone_intact():
+    result = scrub(
+        "We have updated your address to 14 Harbour Street, Galway and your "
+        "contact number to +353 85 555 0142.",
+        use_ner=False,
+    )
+    assert result.text == (
+        "We have updated your address to [ADDRESS] and your contact number to [PHONE]."
+    )
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "12 The Avenue",
+        "The Square, Galway",
+        "Flat 2, 14 Harbour (Lower) Street, Co. Clare, D04 X285",
+        "100 Main St., Portland, OR 97201-1234",
+        "47 quins cottages rossbrien road limerick",
+    ],
+)
+def test_whole_address_is_matched(address):
+    assert scrub(f"Address: {address}", use_ner=False).text == "Address: [ADDRESS]"
+
+
+@pytest.mark.parametrize("text", ["The road was quiet.", "It is on the street now."])
+def test_street_word_without_a_name_is_not_an_address(text):
+    assert not any(m.label == "ADDRESS" for m in find_regex_matches(text))
+
+
+def test_address_stops_before_labelled_fields_and_emails():
+    result = scrub(
+        "14 Harbour Street, Galway, jane.doe@example.com Phone: 555-123-4567",
+        use_ner=False,
+    )
+    assert result.text == "[ADDRESS], [EMAIL] Phone: [PHONE]"

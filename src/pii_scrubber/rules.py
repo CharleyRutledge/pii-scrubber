@@ -32,6 +32,32 @@ _PHONE = re.compile(
     r"(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}(?!\d)"
 )
 
+_COUNTRY_CODE_2 = r"(?:2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])"
+_COUNTRY_CODE_3 = (
+    r"(?:2(?:1[1-8]|[2-6]\d|9[01789])|3[578]\d|42\d|5[09]\d|6[789]\d|"
+    r"8(?:0[08]|5\d|7[08]|8\d)|9(?:6\d|7[0-79]|9[0-68]))"
+)
+_PHONE_SEP = r"[ \u00a0.\-\u2010\u2011\u2013()/]{0,3}"
+_TRUNK_ZERO = rf"(?:{_PHONE_SEP}0)?"
+
+
+def _international_number(min_total: int) -> str:
+    """Country code plus subscriber digits, at least `min_total` digits long."""
+    return (
+        rf"(?:1{_PHONE_SEP}[2-9](?:{_PHONE_SEP}\d){{9}}"
+        rf"|7(?:{_PHONE_SEP}\d){{10}}"
+        rf"|{_COUNTRY_CODE_2}{_TRUNK_ZERO}(?:{_PHONE_SEP}\d){{{min_total - 2},12}}"
+        rf"|{_COUNTRY_CODE_3}{_TRUNK_ZERO}(?:{_PHONE_SEP}\d){{{min_total - 3},10}})(?!\d)"
+    )
+
+
+_INTERNATIONAL_PHONE = re.compile(
+    r"(?:\((?=(?:\+|00)\d{1,3}\)))?"
+    rf"(?:(?<![\d+])\+{_international_number(9)}"
+    r"|(?<![\w+])(?<!\d[.,:/-])(?!(?<=\d{4}[ -])\d{4}[ -]\d{4}[ -]\d{4}(?!\d))"
+    rf"00{_PHONE_SEP}{_international_number(10)})"
+)
+
 _SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 
 _CREDIT_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
@@ -64,20 +90,41 @@ _PPS_NUMBER = re.compile(r"(?<!\d)\d{7}[A-Za-z](?:[AaWw])?")
 _EIRCODE = re.compile(r"\b[A-Za-z]\d[0-9A-Za-z] [0-9A-Za-z]{4}\b")
 
 _ADDRESS_SUFFIXES_ANY_CASE = [
-    "Road", "Rd", "Street", "St", "Avenue", "Ave", "Lane", "Ln", "Drive", "Dr",
-    "Cottages", "Terrace", "Square", "Sq", "Grove", "Crescent", "Walk",
-    "Boulevard", "Blvd",
+    "Road", "Rd\\.?", "Street", "St\\.?", "Avenue", "Ave\\.?", "Lane", "Ln\\.?",
+    "Drive", "Dr\\.?", "Cottages", "Terrace", "Square", "Sq\\.?", "Grove",
+    "Crescent", "Walk", "Boulevard", "Blvd\\.?",
 ]
 _ADDRESS_SUFFIXES_TITLE_CASE_ONLY = [
-    "Way", "Close", "Court", "Ct", "Place", "Pl", "Park", "Row",
+    "Way", "WAY", "Close", "CLOSE", "Court", "COURT", "Ct\\.?", "CT\\.?",
+    "Place", "PLACE", "Pl\\.?", "PL\\.?", "Park", "PARK", "Row", "ROW",
 ]
-_ANY_CASE_PATTERN = "|".join(f"{w}\\.?" for w in _ADDRESS_SUFFIXES_ANY_CASE)
-_TITLE_CASE_PATTERN = "|".join(
-    f"{w}\\.?|{w.upper()}\\.?" for w in _ADDRESS_SUFFIXES_TITLE_CASE_ONLY
+_ADDRESS_SUFFIX = (
+    rf"(?:(?i:{'|'.join(_ADDRESS_SUFFIXES_ANY_CASE)})"
+    rf"|{'|'.join(_ADDRESS_SUFFIXES_TITLE_CASE_ONLY)})(?!\w)"
 )
-_ADDRESS_SUFFIX_PATTERN = rf"(?i:{_ANY_CASE_PATTERN})|(?:{_TITLE_CASE_PATTERN})"
+_PROSE_WORDS = [
+    "address", "an", "and", "are", "as", "at", "be", "been", "but", "by", "call",
+    "can", "contact", "did", "do", "does", "email", "for", "from", "had", "has",
+    "have", "he", "her", "his", "if", "in", "into", "is", "it", "its", "live",
+    "lived", "lives", "living", "located", "me", "mobile", "moved", "my", "near",
+    "not", "on", "or", "our", "phone", "please", "resides", "she", "so", "tel",
+    "telephone", "than", "that", "their", "then", "there", "they", "this", "to",
+    "until", "updated", "via", "was", "we", "were", "when", "where", "which",
+    "while", "who", "will", "with", "you", "your",
+]
+_PROSE_WORD = (
+    rf"(?:(?:{'|'.join(f'[{w[0].upper()}{w[0]}]{w[1:]}' for w in _PROSE_WORDS)}|a)\b"
+    r"|(?<!\d )the\b|The\b(?=\s+[a-z])|I\b(?=\s+[a-z])|(?:of|upon)\b(?!\s+[A-Z]))"
+)
+_ADDRESS_WORD = (
+    rf"(?!{_PROSE_WORD})(?!\d{{3}}-\d{{2,3}}-\d{{4}}|\d{{7}})"
+    r"(?:[A-Za-z]{1,3}\.|#?[\w'\u2019/&-]{1,30}(?![\w:]|[\w.+-]{0,64}@))"
+)
+_ADDRESS_SEP = r"[ \t\u00a0,()]{1,8}"
 _ADDRESS_LINE = re.compile(
-    rf"[^\n]{{0,40}}\b(?:{_ADDRESS_SUFFIX_PATTERN})\b[^\n]{{0,40}}"
+    rf"(?<!\w)(?<!\d-)(?:(?:{_ADDRESS_WORD}{_ADDRESS_SEP}){{1,6}}{_ADDRESS_SUFFIX}"
+    rf"|(?=[A-Z]){_ADDRESS_SUFFIX}(?={_ADDRESS_SEP}[A-Z0-9]))"
+    rf"(?:{_ADDRESS_SEP}{_ADDRESS_WORD}){{0,6}}"
 )
 
 _TITLED_NAME = re.compile(
@@ -152,5 +199,10 @@ def find_regex_matches(text: str) -> list[EntityMatch]:
 
     matches.extend(find_national_id_matches(text))
     matches.extend(find_passport_matches(text))
+
+    for m in _INTERNATIONAL_PHONE.finditer(text):
+        matches.append(
+            EntityMatch("PHONE", m.group(), m.start(), m.end(), source="regex")
+        )
 
     return matches

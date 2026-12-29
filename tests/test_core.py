@@ -1,4 +1,5 @@
-from pii_scrubber.core import scrub
+from pii_scrubber.core import _merge_overlaps, scrub
+from pii_scrubber.entities import EntityMatch
 
 
 def test_scrub_regex_only_no_ner():
@@ -30,3 +31,19 @@ def test_longer_regex_match_wins_over_earlier_starting_shorter_ner_match():
     assert "[ADDRESS]" in result.text
     assert "rutledge" not in result.text.lower()
     assert "cottages" not in result.text.lower()
+
+
+def test_partially_overlapping_matches_are_redacted_as_one_span():
+    text = "to 14 Harbour Street +353 85 555 0142 ok"
+    address = EntityMatch("ADDRESS", text[3:25], 3, 25, "regex")
+    phone = EntityMatch("PHONE", text[21:37], 21, 37, "regex")
+    for matches in ([address, phone], [phone, address]):
+        assert _merge_overlaps(text, matches) == [
+            EntityMatch("ADDRESS", text[3:37], 3, 37, "regex")
+        ]
+
+
+def test_touching_matches_stay_separate():
+    text = "abcdef"
+    matches = [EntityMatch("A", "abc", 0, 3, "regex"), EntityMatch("B", "def", 3, 6, "regex")]
+    assert _merge_overlaps(text, matches) == matches

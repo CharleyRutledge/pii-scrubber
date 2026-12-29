@@ -151,6 +151,9 @@ please open an issue or PR.
   tiny, handwritten or heavily stylised text can be missed, and PII cut off at an
   image's edge (half an email address) can't be matched. With `--no-ocr` /
   `ocr=False`, PII baked into an image is invisible to the tool.
+- **An image that can't be read is not left visible.** In a PDF it is covered completely, and in a Word or HTML
+  file it is left out. Both are reported as a warning.
+- **Barcodes and QR codes are not read**, and sideways text in an otherwise upright scan may be missed.
 - **Name detection in short image text is weak.** A name alone in a short
   caption may be missed even when emails and phone numbers beside it are caught.
 - **A PDF's embedded font can occasionally have a broken glyph mapping**,

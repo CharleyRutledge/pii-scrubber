@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0 - 2026-12-29
+
+**Security: earlier versions cleaned the visible text but left personal data in other parts of the file. Redact PDF, Word, HTML and JSON files again if you shared a copy made with an earlier version.**
+
+- **PDF:** the author and other details, comments, form fields, links, bookmarks, attachments, hidden layers, screen-reader text, cropped-out text and photo details are now removed or redacted. Filled-in forms become normal page text.
+- **PDF scans** that are turned sideways, cut into strips, stored inside the page or drawn as shapes are now read. An image that can't be read is covered completely. It used to be left visible without a warning.
+- **Word:** headers, footers, footnotes, comments, link text and addresses, text boxes, nested tables, tracked changes, pictures and the author are now redacted. Bold, italics and other formatting inside a paragraph are kept.
+- **HTML:** attributes, link addresses, encoded characters and words split by tags are now redacted. Comments and scripts are removed.
+- **JSON and CSV:** field names and column headings are used to recognise bare numbers, such as a phone number stored without a `+`. Personal data in JSON field names is removed.
+- **Images:** every page of a TIFF is kept. Comments inside a JPEG are removed.
+- **Much faster:** a 20-page PDF full of names takes about 5 seconds instead of over 50, and a CSV about a tenth of the time.
+- **Browser page:** a file that fails is deleted straight away, the temporary folder is also deleted when the terminal window is closed, and pages on other local ports can't use it.
+- The redacted copy can no longer replace the original, and a PDF with a password gives a clear message.
+
 ## 0.5.2 - 2026-12-29
 
 - **A town written in small letters** is now removed when the same town, capitalised, was read as a person's name. 0.5.1 missed this.

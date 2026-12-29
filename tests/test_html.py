@@ -19,14 +19,15 @@ def test_scrub_file_ignores_script_and_style(tmp_path):
     assert result.counts["PHONE"] == 1
 
 
-def test_redact_html_preserves_tags_and_skips_script_style(tmp_path):
+def test_redact_html_preserves_tags_and_style_and_drops_scripts(tmp_path):
     src = _write_html(tmp_path)
     out = redact_file(src, use_ner=False)
     content = out.read_text(encoding="utf-8")
 
     assert "<html>" in content
     assert "<p>" in content
-    assert "var email='jane.doe@example.com';" in content
+    assert "<script" not in content
+    assert "var email" not in content
     assert ".x{color:jane.doe@example.com}" in content
     assert "[EMAIL]" in content
     assert "[PHONE]" in content

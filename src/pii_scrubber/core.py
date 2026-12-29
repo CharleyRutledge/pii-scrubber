@@ -1,11 +1,12 @@
 """Core scrub API: merges regex + NER matches and redacts text in place."""
 
 import re
+from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .entities import EntityMatch
-from .ner import find_ner_matches
+from .ner import find_ner_matches, find_ner_matches_many
 from .rules import find_regex_matches
 
 
@@ -79,10 +80,7 @@ def _find_adjacent_location_lines(text: str, matches: list[EntityMatch]) -> list
         cursor += len(line)
 
     def line_index_for(offset: int) -> int:
-        for i in range(len(line_starts) - 1, -1, -1):
-            if line_starts[i] <= offset:
-                return i
-        return 0
+        return max(0, bisect_right(line_starts, offset) - 1)
 
     covered = [(m.start, m.end) for m in matches]
 
@@ -136,7 +134,7 @@ def _find_repeated_place_lines(text: str, matches: list[EntityMatch]) -> list[En
     ]
 
 
-def _redact(text: str, matches: list[EntityMatch]) -> str:
+def redact_text(text: str, matches: list[EntityMatch]) -> str:
     out = []
     cursor = 0
     for m in matches:
@@ -192,12 +190,35 @@ def _scrub_chunk(
     matches = find_regex_matches(text)
     if use_ner:
         matches += find_ner_matches(text, model_name=ner_model, labels=ner_labels)
-    matches += _find_adjacent_location_lines(text, matches)
+    return _finish(text, matches)
+
+
+def _finish(text: str, matches: list[EntityMatch]) -> ScrubResult:
+    matches = matches + _find_adjacent_location_lines(text, matches)
     matches += _find_repeated_place_lines(text, matches)
 
     merged = _merge_overlaps(text, matches)
-    redacted = _redact(text, merged)
-    return ScrubResult(text=redacted, entities=merged)
+    return ScrubResult(text=redact_text(text, merged), entities=merged)
+
+
+def scrub_many(
+    texts: list[str],
+    use_ner: bool = True,
+    ner_model: str = "en_core_web_sm",
+    ner_labels: set[str] | None = None,
+) -> list[ScrubResult]:
+    """`scrub` for many short texts, several times faster than one by one."""
+    results: list[ScrubResult | None] = [None] * len(texts)
+    short = [i for i, t in enumerate(texts) if len(t) <= _CHUNK_CHARS]
+    named: list[list[EntityMatch]] = [[] for _ in short]
+    if use_ner:
+        named = find_ner_matches_many([texts[i] for i in short], model_name=ner_model, labels=ner_labels)
+    for i, names in zip(short, named):
+        results[i] = _finish(texts[i], find_regex_matches(texts[i]) + names)
+    return [
+        r if r is not None else scrub(t, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
+        for t, r in zip(texts, results)
+    ]
 
 
 def scrub_file(

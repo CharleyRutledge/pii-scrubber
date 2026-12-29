@@ -2,23 +2,27 @@
 original file format, instead of flattened plain text.
 
 .txt/.md  -> redacted text written back out
-.docx     -> paragraph/table-cell text replaced in place, structure kept
+.docx     -> text replaced in place in every part of the file, structure kept
 .csv      -> redacted per-cell, rows/columns kept
 .json     -> string values redacted in place, structure/keys kept
 .pdf      -> original layout/images kept; black boxes burned over PII text
-.html/.htm -> tags/attributes kept, only visible text nodes redacted
+.html/.htm -> tags kept, text and attributes redacted, scripts and comments removed
+
+Details that aren't on the page, such as the author, are removed too.
 """
 
 import csv
 import json
 import re
+import unicodedata
 import warnings
 from pathlib import Path
 
 from .core import scrub
-from .html_tools import split_html_segments
-from .image_redact import IMAGE_SUFFIXES, redact_image
+from .html_tools import redact_html
+from .image_redact import IMAGE_SUFFIXES, redact_image, redact_image_bytes
 from .open_file import open_with_default_app
+from .scrubber import Scrubber
 
 
 def redact_file(
@@ -36,7 +40,7 @@ def redact_file(
     If `output_path` is omitted, writes next to the original as
     "<stem>_redacted<suffix>".
 
-    `ocr` (PDF only, on by default) OCRs embedded images (scanned pages,
+    `ocr` (on by default) OCRs images inside PDF, Word and HTML files (scanned pages,
     photographed IDs, screenshots) and boxes out just the PII found in them.
     Needs the `ocr` extra, and raises OcrUnavailable without it; pass
     ocr=False to skip images.
@@ -55,21 +59,28 @@ def redact_file(
         output_path = path.with_name(f"{path.stem}_redacted{path.suffix}")
     output_path = Path(output_path)
 
-    def _scrub(text: str) -> str:
-        result = scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
-        _count(stats, result.entities)
-        return result.text
+    if output_path.exists() and output_path.samefile(path):
+        raise ValueError("The redacted copy can't replace the original. Choose another output file.")
+
+    scrubber = Scrubber(stats, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
+
+    def _clean_image(data: bytes, image_suffix: str) -> bytes:
+        return _redact_embedded_image(data, image_suffix, use_ner, stats)
+
+    clean_image = _clean_image if ocr else None
 
     if suffix in {".txt", ".md"}:
-        _redact_plain_text(path, output_path, _scrub)
+        _redact_plain_text(path, output_path, scrubber.text)
     elif suffix in {".html", ".htm"}:
-        _redact_html(path, output_path, _scrub)
+        output_path.write_text(
+            redact_html(path.read_text(encoding="utf-8"), scrubber, clean_image), encoding="utf-8"
+        )
     elif suffix == ".docx":
-        _redact_docx(path, output_path, _scrub)
+        _redact_docx(path, output_path, scrubber, clean_image)
     elif suffix == ".csv":
-        _redact_csv(path, output_path, _scrub)
+        _redact_csv(path, output_path, scrubber)
     elif suffix == ".json":
-        _redact_json(path, output_path, _scrub)
+        _redact_json(path, output_path, scrubber)
     elif suffix == ".pdf":
         _redact_pdf(path, output_path, use_ner, ner_model, ner_labels, ocr, stats)
     elif suffix in IMAGE_SUFFIXES:
@@ -99,75 +110,85 @@ def _redact_plain_text(path: Path, output_path: Path, scrub_fn) -> None:
     output_path.write_text(scrub_fn(text), encoding="utf-8")
 
 
-def _redact_html(path: Path, output_path: Path, scrub_fn) -> None:
-    html = path.read_text(encoding="utf-8")
-    segments = split_html_segments(html)
-    rebuilt = "".join(
-        seg if is_tag_or_skipped else scrub_fn(seg) for is_tag_or_skipped, seg in segments
-    )
-    output_path.write_text(rebuilt, encoding="utf-8")
-
-
-def _set_paragraph_text(paragraph, new_text: str) -> None:
-    """Replace a python-docx paragraph's visible text with `new_text`,
-    collapsing all runs into one (per-run formatting is not preserved
-    since a PII span can straddle multiple runs).
-    """
-    if not paragraph.runs:
-        return
-    paragraph.runs[0].text = new_text
-    for run in paragraph.runs[1:]:
-        run.text = ""
-
-
-def _redact_docx(path: Path, output_path: Path, scrub_fn) -> None:
+def _redact_embedded_image(data: bytes, suffix: str, use_ner: bool, stats: dict | None) -> bytes:
+    """A clean copy of a picture stored in another file. One that can't be
+    read can't be checked either, so it is left out."""
+    if suffix not in IMAGE_SUFFIXES:
+        warnings.warn(f"A {suffix or 'picture'} image could not be checked and was left out.", stacklevel=2)
+        return b""
     try:
-        import docx
+        return redact_image_bytes(data, suffix, use_ner=use_ner, stats=stats)[0]
+    except ValueError:
+        warnings.warn("An image could not be read and was left out.", stacklevel=2)
+        return b""
+
+
+def _redact_docx(path: Path, output_path: Path, scrubber, clean_image) -> None:
+    try:
+        from .docx_redact import redact_docx
     except ImportError as exc:
         raise RuntimeError(
             "DOCX support requires python-docx. Install with: pip install pii-scrubber[docx]"
         ) from exc
-
-    document = docx.Document(str(path))
-
-    for paragraph in document.paragraphs:
-        if paragraph.text:
-            _set_paragraph_text(paragraph, scrub_fn(paragraph.text))
-
-    for table in document.tables:
-        for row in table.rows:
-            for cell in row.cells:
-                for paragraph in cell.paragraphs:
-                    if paragraph.text:
-                        _set_paragraph_text(paragraph, scrub_fn(paragraph.text))
-
-    document.save(str(output_path))
+    redact_docx(path, output_path, scrubber, clean_image or (lambda data, suffix: data))
 
 
-def _redact_csv(path: Path, output_path: Path, scrub_fn) -> None:
+def _redact_csv(path: Path, output_path: Path, scrubber) -> None:
     with path.open(newline="", encoding="utf-8") as f:
         rows = list(csv.reader(f))
 
-    redacted_rows = [[scrub_fn(cell) for cell in row] for row in rows]
+    scrubber.prepare(cell for row in rows for cell in row)
+    headings = rows[0] if rows else []
+    redacted_rows = [
+        [
+            scrubber.value(headings[i], cell) if n and i < len(headings) else scrubber.text(cell)
+            for i, cell in enumerate(row)
+        ]
+        for n, row in enumerate(rows)
+    ]
 
     with output_path.open("w", newline="", encoding="utf-8") as f:
         csv.writer(f).writerows(redacted_rows)
 
 
-def _redact_json(path: Path, output_path: Path, scrub_fn) -> None:
+def _redact_json(path: Path, output_path: Path, scrubber) -> None:
     data = json.loads(path.read_text(encoding="utf-8"))
 
-    def walk(value):
+    def strings(value):
         if isinstance(value, dict):
-            return {k: walk(v) for k, v in value.items()}
+            for v in value.values():
+                yield from strings(v)
+        elif isinstance(value, list):
+            for v in value:
+                yield from strings(v)
+        elif isinstance(value, str):
+            yield value
+
+    def clean_key(key: str, used: dict) -> str:
+        new = base = scrubber.rules(key)
+        n = 1
+        while new in used:
+            n += 1
+            new = f"{base} {n}"
+        return new
+
+    def walk(value, label=""):
+        if isinstance(value, dict):
+            out: dict = {}
+            for k, v in value.items():
+                out[clean_key(k, out)] = walk(v, k)
+            return out
         if isinstance(value, list):
-            return [walk(v) for v in value]
+            return [walk(v, label) for v in value]
         if isinstance(value, str):
-            return scrub_fn(value)
+            return scrubber.value(label, value)
+        if isinstance(value, int) and not isinstance(value, bool) and abs(value) > 99_999:
+            done = scrubber.value(label, str(value))
+            return value if done == str(value) else done
         return value
 
-    redacted = walk(data)
-    output_path.write_text(json.dumps(redacted, indent=2), encoding="utf-8")
+    scrubber.prepare(strings(data))
+    output_path.write_text(json.dumps(walk(data), indent=2), encoding="utf-8")
 
 
 def _redact_pdf(
@@ -186,48 +207,96 @@ def _redact_pdf(
             "PDF support requires PyMuPDF. Install with: pip install pii-scrubber[pdf]"
         ) from exc
 
+    from .pdf_hidden import remove_hidden, reveal
+
+    def _scrub(text: str):
+        return scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
+
     image_words: dict[int, list[dict]] = {}
     with fitz.open(str(path)) as doc:
-        results = [
-            scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels) if text.strip() else None
-            for text in (page.get_text() for page in doc)
-        ]
+        if doc.needs_pass:
+            raise ValueError("This PDF has a password. Save a copy without one, then try again.")
+        reveal(doc)
+        crops = [_show_whole_page(doc, page) for page in doc]
+        texts = [page.get_text() for page in doc]
+        results = [_scrub(text) if text.strip() else None for text in texts]
         names = _full_names(results)
         for page_number, page in enumerate(doc):
-            page_text = page.get_text()
-            has_broken_glyphs = "�" in page_text
+            page_text = texts[page_number]
+            has_broken_glyphs = "\ufffd" in page_text
 
             if page_text.strip():
                 result = results[page_number]
                 _count(stats, result.entities)
-                pii_strings = {e.text for e in result.entities if e.text.strip()} | names
+                pii_strings = {e.text for e in result.entities if e.text.strip()} | _names_on_page(names, page_text)
                 words = page.get_text("words")
+                textpage = page.get_textpage(flags=fitz.TEXTFLAGS_SEARCH)
 
                 for pii_text in pii_strings:
-                    for rect in _find_all_lines(page, words, pii_text):
+                    for rect in _find_all_lines(page, words, pii_text, textpage):
                         page.add_redact_annot(rect, fill=(0, 0, 0))
                 _redact_page_signatures(page, words, fitz, stats)
 
-            if has_broken_glyphs:
-                if ocr:
-                    _redact_page_via_ocr(
-                        page, fitz, use_ner, ner_model, ner_labels, stats
-                    )
-                else:
-                    warnings.warn(
-                        f"Page {page_number + 1} has text the PDF's font can't decode "
-                        "properly (shows up as �) - PII inside it may not be fully "
-                        "redacted. Pass ocr=True (requires the `ocr` extra) "
-                        "to redact via OCR instead.",
-                        stacklevel=2,
-                    )
+            if has_broken_glyphs and not ocr:
+                warnings.warn(
+                    f"Page {page_number + 1} has text the PDF's font can't decode "
+                    "properly (shows up as \ufffd) - PII inside it may not be fully "
+                    "redacted. Pass ocr=True (requires the `ocr` extra) "
+                    "to redact via OCR instead.",
+                    stacklevel=2,
+                )
 
-            if ocr:
+            drawn = not page_text.strip() and not page.get_image_info() and bool(page.get_bboxlog())
+            if ocr and (has_broken_glyphs or drawn or _needs_page_reading(page)):
+                _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats)
+            elif ocr:
                 _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, image_words, stats)
 
-            page.apply_redactions()
+            page.apply_redactions(graphics=2 if drawn else 1)
 
+        for page, crop in zip(doc, crops):
+            if crop is not None:
+                doc.xref_set_key(page.xref, "CropBox", crop)
+        remove_hidden(doc, lambda title: _scrub(title).text)
         _save_without_originals(doc, output_path)
+
+
+def _show_whole_page(doc, page) -> str | None:
+    """Include what lies outside the visible part of a cropped page, since it
+    is still in the file. Returns the crop, to put back afterwards."""
+    if page.cropbox == page.mediabox:
+        return None
+    kind, crop = doc.xref_get_key(page.xref, "CropBox")
+    page.set_cropbox(page.mediabox)
+    return crop if kind == "array" else "null"
+
+
+def _names_on_page(names: set[str], page_text: str) -> set[str]:
+    """Leave out names from other pages that can't be on this one. Searching
+    for every name on every page takes minutes in a long document."""
+    plain = re.sub(r"-\s*\n\s*", "", unicodedata.normalize("NFKC", page_text)).casefold()
+    return {n for n in names if all(w in plain for w in unicodedata.normalize("NFKC", n).casefold().split())}
+
+
+def _needs_page_reading(page) -> bool:
+    """Whether the images can only be read on the page as a whole: turned
+    sideways, stored inside the page's own code, or cut into strips."""
+    boxes = []
+    for info in page.get_image_info(xrefs=True):
+        x0, y0, x1, y1 = info["bbox"]
+        if x1 - x0 < 10 or y1 - y0 < 1:
+            continue
+        a, b, c, d = info["transform"][:4]
+        if not info["xref"] or page.rotation or a <= 0 or d <= 0 or abs(b) + abs(c) > 0.05 * (abs(a) + abs(d)):
+            return True
+        boxes.append((x0, y0, x1, y1))
+    boxes.sort(key=lambda box: (round(box[0]), box[1]))
+    beside = sorted(boxes, key=lambda box: (round(box[1]), box[0]))
+    return any(
+        abs(p[0] - q[0]) < 1 and abs(p[2] - q[2]) < 1 and abs(p[3] - q[1]) < 1 for p, q in zip(boxes, boxes[1:])
+    ) or any(
+        abs(p[1] - q[1]) < 1 and abs(p[3] - q[3]) < 1 and abs(p[2] - q[0]) < 1 for p, q in zip(beside, beside[1:])
+    )
 
 
 def _full_names(results) -> set[str]:
@@ -243,13 +312,13 @@ def _full_names(results) -> set[str]:
     }
 
 
-def _find_on_page(page, words, text: str) -> list:
+def _find_on_page(page, words, text: str, textpage=None) -> list:
     """Where `text` is on the page, leaving out hits inside a longer word.
 
     PDF search ignores case and word boundaries, so "US" would also hit
     "usage". A hit is only dropped when the word around it is certain.
     """
-    rects = page.search_for(text)
+    rects = page.search_for(text, textpage=textpage)
     if not re.fullmatch(r"\w+", text):
         return rects
     whole = re.compile(rf"(?<!\w){re.escape(text)}(?!\w)", 0 if len(text) <= 3 else re.IGNORECASE)
@@ -262,14 +331,14 @@ def _find_on_page(page, words, text: str) -> list:
     return [rect for rect in rects if not inside_longer_word(rect)]
 
 
-def _find_all_lines(page, words, text: str) -> list:
+def _find_all_lines(page, words, text: str, textpage=None) -> list:
     """Where every line of `text` is. PDF search can match only part of a
     multi-line entity, so any line it left visible is looked for on its own,
     and word by word if that fails too. Lines of two or more words, such as
     a full name, are always looked for on the whole page.
     """
     lines = [line.strip() for line in text.splitlines() if line.strip()]
-    rects = _find_on_page(page, words, text)
+    rects = _find_on_page(page, words, text, textpage)
     if len(lines) == 1 and rects:
         return rects
     hidden = {
@@ -279,8 +348,8 @@ def _find_all_lines(page, words, text: str) -> list:
     for line in lines:
         if len(line.split()) < 2 and line in hidden:
             continue
-        rects += _find_on_page(page, words, line) or [
-            r for word in line.split() for r in _find_on_page(page, words, word)
+        rects += _find_on_page(page, words, line, textpage) or [
+            r for word in line.split() for r in _find_on_page(page, words, word, textpage)
         ]
     return rects
 
@@ -298,8 +367,11 @@ def _redact_page_signatures(page, words, fitz, stats=None) -> None:
         return
     from PIL import Image
 
+    turned = page.rotation
+    page.set_rotation(0)
     zoom = 2
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+    page.set_rotation(turned)
     image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
     scaled = [
         {**w, **{k: int(w[k] * zoom) for k in ("left", "top", "width", "height")}} for w in as_words
@@ -322,25 +394,31 @@ def _save_without_originals(doc, output_path: Path) -> None:
 
 
 def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None) -> None:
-    """Fallback for pages whose embedded font can't be decoded cleanly
-    (native text extraction yields U+FFFD replacement chars). Rasterizes
-    the page and redacts via OCR word bounding boxes instead, so PII isn't
-    silently missed just because the text layer is broken.
+    """Read the page as it looks and redact what is found there. Used when
+    the font can't be decoded, or the images can't be read on their own.
     """
-    from .ocr import OcrUnavailable, ocr_words_with_boxes
+    from PIL import Image
+
+    from .ocr import ocr_words_with_boxes
+    from .signatures import find_signatures, has_label
 
     zoom = 3
-    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
     img_bytes = pix.tobytes("png")
 
-    try:
-        words = ocr_words_with_boxes(img_bytes)
-    except OcrUnavailable:
-        raise
-    except Exception:
-        return
+    words = ocr_words_with_boxes(img_bytes)
     if not words:
         return
+
+    def hide(x0, y0, x1, y1) -> None:
+        box = fitz.Rect(x0 / zoom, y0 / zoom, x1 / zoom, y1 / zoom) * page.derotation_matrix
+        page.add_redact_annot(box, fill=(0, 0, 0))
+
+    if has_label(words):
+        image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+        for box in find_signatures(image, words):
+            _count_signature(stats)
+            hide(*box)
 
     parts = []
     offsets = []
@@ -377,11 +455,12 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
             by_line.setdefault((w["block_num"], w["line_num"]), []).append(w)
 
         for line_words in by_line.values():
-            x0 = min(w["left"] for w in line_words) / zoom
-            y0 = min(w["top"] for w in line_words) / zoom
-            x1 = max(w["left"] + w["width"] for w in line_words) / zoom
-            y1 = max(w["top"] + w["height"] for w in line_words) / zoom
-            page.add_redact_annot(fitz.Rect(x0, y0, x1, y1), fill=(0, 0, 0))
+            hide(
+                min(w["left"] for w in line_words),
+                min(w["top"] for w in line_words),
+                max(w["left"] + w["width"] for w in line_words),
+                max(w["top"] + w["height"] for w in line_words),
+            )
 
 
 def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, image_words, stats=None) -> None:
@@ -409,7 +488,12 @@ def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, image_w
             words = image_words[xref]
         except OcrUnavailable:
             raise
-        except Exception:  # noqa: S112
+        except Exception:
+            warnings.warn("An image could not be read and was covered completely.", stacklevel=2)
+            if stats is not None:
+                stats["UNREADABLE_IMAGE"] = stats.get("UNREADABLE_IMAGE", 0) + 1
+            for rect in page.get_image_rects(xref):
+                page.add_redact_annot(rect, fill=(0, 0, 0))
             continue
         if not words:
             continue

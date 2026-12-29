@@ -40,6 +40,9 @@ Your browser opens a page. Then:
 2. **Wait a moment** while they're scrubbed.
 3. **Check the preview and click Download.**
 
+**Updating from 0.5.2 or earlier?** Older versions left personal data in parts of a file you don't see, such as a PDF's
+author or a Word header. Run `pii-scrubber update`, then redact files you have already shared again.
+
 To update, run `pii-scrubber update`. To remove it, run `pii-scrubber uninstall`.
 See [the docs](https://charleyrutledge.github.io/pii-scrubber/) for more.
 
@@ -52,6 +55,8 @@ The first image or scanned PDF also downloads the part that reads images (about 
 (PNG, JPG, WEBP, BMP, TIFF, GIF), including scanned pages and screenshots.
 It also removes signatures, card and bank details, US addresses and labelled ID numbers. See
 [what it finds](https://charleyrutledge.github.io/pii-scrubber/detects/).
+
+Hidden parts of a file are cleaned too: the author, comments, links, attachments, headers and tracked changes.
 
 Large images are handled automatically, and results keep the original quality and format.
 

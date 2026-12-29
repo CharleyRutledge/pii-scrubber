@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import tempfile
 import threading
 import uuid
@@ -45,6 +46,13 @@ def safe_name(raw: str) -> str:
     return name[:120]
 
 
+def _plain_error(exc: Exception) -> str:
+    """Library messages name the temporary file, which means nothing to the user."""
+    if "pii-scrubber-web-" in str(exc):
+        return "Couldn't open this file. It may be corrupt, or not really this type of file."
+    return str(exc)
+
+
 def process_upload(workdir: Path, filename: str, data: bytes, use_ner: bool, scan_images: bool) -> dict:
     """Redact one uploaded file; returns the JSON-able result for the UI."""
     name = safe_name(filename)
@@ -55,6 +63,14 @@ def process_upload(workdir: Path, filename: str, data: bytes, use_ner: bool, sca
     job = uuid.uuid4().hex
     jobdir = workdir / job
     jobdir.mkdir()
+    try:
+        return _redact_upload(jobdir, name, suffix, data, use_ner, scan_images)
+    except BaseException:
+        shutil.rmtree(jobdir, ignore_errors=True)
+        raise
+
+
+def _redact_upload(jobdir: Path, name: str, suffix: str, data: bytes, use_ner: bool, scan_images: bool) -> dict:
     src = jobdir / name
     src.write_bytes(data)
     out = jobdir / f"{Path(name).stem}_redacted{suffix}"
@@ -78,7 +94,7 @@ def process_upload(workdir: Path, filename: str, data: bytes, use_ner: bool, sca
         except Exception:
             preview = ""
     return {
-        "id": job,
+        "id": jobdir.name,
         "name": out.name,
         "counts": counts,
         "total": sum(counts.values()),
@@ -102,7 +118,7 @@ class _Handler(BaseHTTPRequestHandler):
         if host not in {"127.0.0.1", "localhost", "::1"}:
             return False
         origin = self.headers.get("Origin")
-        return not origin or urlparse(origin).hostname in {"127.0.0.1", "localhost", "::1"}
+        return not origin or urlparse(origin).netloc == self.headers.get("Host")
 
     def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
         self.send_response(code)
@@ -110,7 +126,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' blob:")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -163,7 +179,7 @@ class _Handler(BaseHTTPRequestHandler):
                 scan_images=self.headers.get("X-Ocr", "1") == "1",
             )
         except Exception as exc:
-            return self._json(422, {"error": str(exc)})
+            return self._json(422, {"error": _plain_error(exc)})
         self._json(200, result)
 
 
@@ -204,7 +220,14 @@ def serve(port: int = 8765, open_browser: bool = True) -> None:
     print(f"PII Scrubber is running at {url}\nEverything stays on this computer. Press Ctrl+C to stop.")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
     try:
+        for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+            if hasattr(signal, name) and threading.current_thread() is threading.main_thread():
+                signal.signal(getattr(signal, name), stop)
         server.serve_forever()
     except KeyboardInterrupt:
         pass

@@ -23,10 +23,10 @@ The [full reference](https://github.com/{{ site.repository }}/blob/main/docs/REF
 
 | Type | What happens |
 |---|---|
-| PDF | Text is removed, not just covered. Images inside are scanned too |
-| Word (`.docx`) | Paragraphs and table cells |
+| PDF | Text is removed, not just covered. Images are scanned. The author, comments, links and attachments are removed, and filled-in forms become normal text |
+| Word (`.docx`) | All text, including headers, footnotes, comments and text boxes, and pictures. Links lead nowhere, tracked deletions and the author are removed |
 | Text and Markdown | Each item is replaced by a label such as `[EMAIL]` |
-| HTML | Only the visible text changes |
+| HTML | Text and attributes. Web links, comments and scripts are removed |
 | CSV | Cell by cell, with rows and columns kept |
-| JSON | Text values only |
+| JSON | Text, field names, and numbers whose field name says what they are |
 | Images | PNG, JPG, WEBP, BMP, TIFF and GIF. Items are blacked out and hidden photo data is removed |

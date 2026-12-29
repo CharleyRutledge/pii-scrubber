@@ -178,3 +178,22 @@ def test_another_program_on_the_port_is_not_mistaken_for_us():
         other.shutdown()
         other.server_close()
     assert not already_running(other.server_address[1])
+
+
+def test_failed_upload_leaves_nothing_behind_and_hides_the_temporary_path(tmp_path):
+    from pii_scrubber.web import _plain_error, process_upload
+
+    workdir = tmp_path / "pii-scrubber-web-x"
+    workdir.mkdir()
+    with pytest.raises(Exception) as failure:
+        process_upload(workdir, "secret.pdf", b"not a pdf", use_ner=False, scan_images=False)
+    assert list(workdir.iterdir()) == []
+    assert str(tmp_path) not in _plain_error(failure.value)
+
+
+def test_page_on_another_local_port_is_blocked(server):
+    base, _ = server
+    request = urllib.request.Request(base + "/api/status", headers={"Origin": "http://localhost:3000"})
+    with pytest.raises(urllib.error.HTTPError) as error:
+        urllib.request.urlopen(request)
+    assert error.value.code == 403

@@ -8,6 +8,7 @@
 - **US addresses** with a state and ZIP code, and military addresses (APO, FPO), are now removed.
 - **Phone numbers** next to a "Tel:" or "Phone:" label, with an extension, or with an unusual country code are now removed.
 - **ID numbers** next to a label such as "Employee ID:" or "Reference number:" are now removed as `ID_NUMBER`.
+- **Long decimals** such as `849.5524480187556` are no longer mistaken for card or ID numbers.
 
 ## 0.5.0 - 2026-12-29
 

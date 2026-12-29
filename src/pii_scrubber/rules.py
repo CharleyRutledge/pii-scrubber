@@ -220,6 +220,9 @@ _PROFILE_URL = re.compile(
 )
 
 
+_WHOLE_PART = re.compile(r"(?<![\d.])\d{1,15}\.$")
+
+
 def _find_credit_cards(text: str) -> Iterator[tuple[int, int]]:
     """Card numbers, with the expiry date and security code that follow them.
 
@@ -344,4 +347,11 @@ def find_regex_matches(text: str) -> list[EntityMatch]:
     for start, end in _find_international_phones(text):
         matches.append(EntityMatch("PHONE", text[start:end], start, end, source="regex"))
 
-    return matches
+    return [m for m in matches if not _is_fraction(text, m.start, m.end)]
+
+
+def _is_fraction(text: str, start: int, end: int) -> bool:
+    """Whether the span is only the digits after a decimal point, as in
+    849.5524480187556. Those are part of an amount, not a number of their own.
+    """
+    return bool(_WHOLE_PART.search(text, max(0, start - 16), start)) and text[start:end].isdigit()

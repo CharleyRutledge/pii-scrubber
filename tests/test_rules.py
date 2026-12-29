@@ -317,3 +317,9 @@ def test_card_details_us_addresses_phones_and_labelled_ids(text, left):
 )
 def test_text_that_only_resembles_those_is_left_alone(text):
     assert scrub(text, use_ner=False).text == text
+
+
+def test_digits_after_a_decimal_point_are_not_numbers_of_their_own():
+    text = "Vacation,849.4111111111111111\nRent,12.44051104359\n"
+    assert scrub(text, use_ner=False).text == text
+    assert scrub("Card no.4111111111111111", use_ner=False).text == "Card no.[CREDIT_CARD]"

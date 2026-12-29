@@ -1,4 +1,4 @@
-"""Find handwritten signatures next to a "Signature" or "Signed" label.
+"""Find handwritten signatures next to a "Signature" label or a letter's closing.
 
 OCR can't read most signatures, so text rules never see them. Instead, look
 for ink beside, above or below the label that is not printed text or a
@@ -12,6 +12,14 @@ _LABEL = re.compile(
     re.IGNORECASE,
 )
 _SIGNED = re.compile(r"^\W*signed\W*$", re.IGNORECASE)
+
+_CLOSING = re.compile(
+    r"^\W*(?:(?:yours|very|most|kind|kindest|best|warm|warmest|with)\W+){0,3}"
+    r"(?:sincerely|truly|faithfully|cordially|respectfully|regards|wishes|yours)(?:\W+yours)?\W*$",
+    re.IGNORECASE,
+)
+
+_NAME = re.compile(r"^[A-Z][a-z]*\.?(?: [A-Z][a-z]*\.?){0,2} [A-Z][a-z]+(?:-[A-Z][a-z]+)?(?:,.*)?$")
 
 _REACH = 6
 _WIDTH = 26
@@ -34,8 +42,43 @@ def _labels(words: list[dict]) -> list[dict]:
     ]
 
 
+def _lines(words: list[dict]) -> list[dict]:
+    """Each line of words as one word."""
+    lines: dict[tuple, list[dict]] = {}
+    for w in words:
+        lines.setdefault((w["block_num"], w["line_num"]), []).append(w)
+    joined = []
+    for line in lines.values():
+        line.sort(key=lambda w: w["left"])
+        left, top = line[0]["left"], min(w["top"] for w in line)
+        joined.append({
+            **line[0],
+            "text": " ".join(w["text"] for w in line),
+            "top": top,
+            "width": max(w["left"] + w["width"] for w in line) - left,
+            "height": max(w["top"] + w["height"] for w in line) - top,
+        })
+    return joined
+
+
+def _closings(words: list[dict]) -> list[dict]:
+    """Lines that are only a closing, such as "Yours sincerely,"."""
+    return [line for line in _lines(words) if _CLOSING.match(line["text"])]
+
+
+def _names(words: list[dict]) -> list[dict]:
+    """Lines that are only a name, below the first 40% of the page's text."""
+    if not words:
+        return []
+    top, bottom = min(w["top"] for w in words), max(w["top"] + w["height"] for w in words)
+    return [
+        line for line in _lines(words)
+        if _NAME.match(line["text"]) and line["top"] > top + 0.4 * (bottom - top)
+    ]
+
+
 def has_label(words: list[dict]) -> bool:
-    return bool(_labels(words))
+    return bool(_labels(words) or _closings(words) or _names(words))
 
 
 def _without_rules(ink, length: int):
@@ -93,12 +136,23 @@ def _merged(boxes: list[Box]) -> list[Box]:
     return out
 
 
+def _padded(boxes: list[Box], x0: int, y0: int, height: int, page_width: int, page_height: int) -> list[Box]:
+    """Boxes in page coordinates, with a margin of a quarter of a line."""
+    pad = height // 4
+    return [
+        (max(0, x0 + b[0] - pad), max(0, y0 + b[1] - pad),
+         min(page_width, x0 + b[2] + pad), min(page_height, y0 + b[3] + pad))
+        for b in boxes
+    ]
+
+
 def find_signatures(image, words: list[dict]) -> list[Box]:
     """Pixel boxes (left, top, right, bottom) of signatures in a PIL image.
 
     `words` are the words on it, in the form `ocr_words_with_boxes` returns.
     """
-    labels = _labels(words)
+    closings, names = _closings(words), _names(words)
+    labels = _labels(words) + closings + names
     if not labels:
         return []
     import numpy as np
@@ -117,21 +171,25 @@ def find_signatures(image, words: list[dict]) -> list[Box]:
         ink = _without_rules(area < np.median(area) - _DARKER, 5 * h)
         edge = 2 + h // 6
         for w in words:
-            if w["height"] <= 1.6 * h:
+            if w["height"] <= 1.6 * h and re.search(r"[^\W_]{2}|[A-Za-z0-9]", w["text"]):
                 ink[
                     max(0, w["top"] - edge - y0):max(0, w["top"] + w["height"] + edge - y0),
                     max(0, w["left"] - edge - x0):max(0, w["left"] + w["width"] + edge - x0),
                 ] = False
         top, bottom, width = label["top"] - y0, label["top"] + h - y0, x1 - x0
+        if label in closings:
+            boxes = _tall_ink(ink, (0, bottom, width, y1 - y0), h)
+            found += _padded(boxes, x0, y0, h, page_width, page_height)
+            continue
+        if label in names:
+            window = (h, max(0, top - 5 * h), min(width, 3 * h + label["width"]), top)
+            boxes = [b for b in _tall_ink(ink, window, h) if b[3] > top - 2 * h and b[2] - b[0] >= 3 * h]
+            found += _padded(boxes, x0, y0, h, page_width, page_height)
+            continue
         after = max(w["left"] + w["width"] for w in row) - x0
         boxes = _tall_ink(ink, (0, 0, width, top), h)
         boxes += _tall_ink(ink, (min(after, width), max(0, top - 2 * h), width, min(bottom + h, y1 - y0)), h)
         if not boxes:
             boxes = _tall_ink(ink, (0, bottom, width, y1 - y0), h)
-        pad = h // 4
-        found += [
-            (max(0, x0 + b[0] - pad), max(0, y0 + b[1] - pad),
-             min(page_width, x0 + b[2] + pad), min(page_height, y0 + b[3] + pad))
-            for b in boxes
-        ]
+        found += _padded(boxes, x0, y0, h, page_width, page_height)
     return _merged(found)

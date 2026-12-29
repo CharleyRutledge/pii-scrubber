@@ -29,7 +29,18 @@ def _luhn_ok(digits: str) -> bool:
 _EMAIL = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
 _PHONE = re.compile(
-    r"(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}(?!\d)"
+    r"(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}(?:[ ]?(?:x|ext\.?)[ ]?\d{1,6})?(?!\d)"
+)
+_LOOSE_PHONES = [
+    re.compile(r"(?<![\w+])\+\d{1,3}[ -]\d{8,12}(?!\d)"),
+    re.compile(
+        r"(?<![\w+])00?1[ .-]{1,3}\d{3}[ .-]{1,3}\d{3}[ .-]{1,3}\d{4}(?:[ ]?(?:x|ext\.?)[ ]?\d{1,6})?(?!\d)"
+    ),
+]
+_LABELLED_PHONE = re.compile(
+    r"\b(?:tel(?:ephone)?|phone|mobile|cell|fax)\b\.?(?:[ ](?:number|no\.?))?[ ]?[:=][ ]?"
+    r"(?P<value>\(?\d(?:[ ().-]{0,2}\d){6,14})(?!\d)",
+    re.IGNORECASE,
 )
 
 _COUNTRY_CODE_2 = r"(?:2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])"
@@ -86,7 +97,7 @@ def _find_international_phones(text: str) -> Iterator[tuple[int, int]]:
 
 _SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 
-_CREDIT_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){13,19}(?!\d)")
+_CREDIT_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,19}(?!\d)")
 
 _MASKED_CARD = re.compile(r"(?<!\w)\d{4,6}\*{2,12}\d{4}(?!\w)")
 
@@ -109,6 +120,19 @@ _BIC_LABEL = re.compile(
     re.IGNORECASE,
 )
 _BANK_LABEL = re.compile(r"\b(?:BIC|SWIFT|IBAN)\b", re.IGNORECASE)
+
+_CARD_DETAILS = re.compile(
+    r"(?:[ ,]*\n?[ ]*(?:exp(?:iry|ires|iration)?(?:[ .]{1,2}date)?[ .:]*)?(?:0[1-9]|1[0-2])[ ]?/[ ]?(?:20)?\d{2}(?!\d))?"
+    r"(?:[ ,]*\n?[ ]*(?:CVC2?|CVV2?|CID|CSC|security code)[ .:]*\d{3,4}(?!\d))?",
+    re.IGNORECASE,
+)
+_CARD_CODE = re.compile(r"\b(?:CVC2?|CVV2?)[ .:]{1,3}(?P<value>\d{3,4})(?!\d)", re.IGNORECASE)
+
+_LABELLED_ID = re.compile(
+    r"\b(?:ID|(?i:roll|pin|student|employee|staff|customer|client|member|membership|account|policy|patient|claim"
+    r"|(?:submission[ ])?reference)[ ](?i:ID|number|no\.?))[ ]?[:#][ ]?\**"
+    r"(?P<value>(?=[\w:/-]*\d)[A-Za-z0-9][\w:/-]{3,}[A-Za-z0-9])"
+)
 
 _MAC_ADDRESS = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b")
 
@@ -165,6 +189,21 @@ _ADDRESS_LINE = re.compile(
     rf"(?:{_ADDRESS_SEP}{_ADDRESS_WORD}){{0,6}}"
 )
 
+_US_STATE = (
+    "A[KLRSZ]|C[AOT]|D[CE]|F[LM]|G[AU]|HI|I[ADLN]|K[SY]|LA|M[ADEHINOPST]|N[CDEHJMVY]|O[HKR]|P[ARW]|RI|S[CD]"
+    "|T[NX]|UT|V[AIT]|W[AIVY]"
+)
+_US_ADDRESSES = [
+    re.compile(
+        r"(?:(?<![\w-])\d{1,6}[A-Za-z]?(?:[ ]+(?:[A-Z#][\w.'#-]{0,30}|\d{1,5}[a-z]{0,2})){1,8}[ ]*(?:,[ ]*\n?|\n)[ ]*)?"
+        rf"\b[A-Z][\w.'-]{{1,30}}(?:[ ][A-Z][\w.'-]{{1,30}}){{0,3}},[ ]+(?:{_US_STATE})[ ]+\d{{5}}(?:-\d{{4}})?(?!\d)"
+    ),
+    re.compile(
+        r"\b(?:PSC|CMR|Unit|USNV|USNS|USS|USCGC)[ ][^\n]{1,40}(?:,[ ]*\n?|\n|[ ])[ ]*"
+        r"(?:APO|FPO|DPO),?[ ]+A[AEP][ ]+\d{5}(?:-\d{4})?(?!\d)"
+    ),
+]
+
 _TITLED_NAME = re.compile(
     r"\b(?:[Mm][Rr]|[Mm][Rr][Ss]|[Mm][Ss]|[Mm][Ii][Ss][Ss]|[Mm][Xx]|[Dd][Rr]|[Pp][Rr][Oo][Ff])\.?"
     r"\s+[A-Z][A-Za-z'-]*(?:\s+[A-Z][A-Za-z'-]*){1,3}\b"
@@ -181,11 +220,49 @@ _PROFILE_URL = re.compile(
 )
 
 
-def _find_credit_cards(text: str) -> Iterator[re.Match]:
+def _find_credit_cards(text: str) -> Iterator[tuple[int, int]]:
+    """Card numbers, with the expiry date and security code that follow them.
+
+    The digits of an expiry date after the number can look like part of it,
+    so groups are dropped from the end until the check digit is right. Many
+    other numbers have 12 digits, so those also need a date or code after them.
+    """
     for m in _CREDIT_CARD.finditer(text):
-        digits = re.sub(r"[ -]", "", m.group())
-        if 13 <= len(digits) <= 19 and _luhn_ok(digits):
-            yield m
+        number = m.group().rstrip(" -")
+        while len(digits := re.sub(r"[ -]", "", number)) >= 12:
+            end = m.start() + len(number)
+            details = _CARD_DETAILS.match(text, end).end()
+            if _luhn_ok(digits) and (len(digits) > 12 or details > end):
+                yield m.start(), details
+                break
+            shorter = re.match(r"(.*\d)[ -]+\d+$", number)
+            if not shorter:
+                break
+            number = shorter.group(1)
+
+
+_AMOUNT = r"[-+]?[ ]?(?:[€£$][ ]?\d[\d,. ]*|\d[\d,. ]*[ ]?(?:[€£$]|EUR|GBP|USD))"
+_PAYEE_AFTER_AMOUNT = re.compile(
+    rf"^(?P<name>[^\n]+)\n(?:{_AMOUNT}[ ]*\n){{1,3}}(?:Reference:[^\n]*\n)?(?:To|From):[ ]*(?P<payee>[^\n]*)",
+    re.MULTILINE,
+)
+_PAYEE_BEFORE_CARD = re.compile(r"^(?:To|From):[ ]*(?P<payee>[^\n]+)\n[ ]*Card:", re.MULTILINE)
+_TRANSFER_WORDS = re.compile(r"(?:(?:Transfer|Payment|Refund|Top-up)[ ]+(?:to|from|by)|To|From)\b:?[ ]*", re.IGNORECASE)
+
+
+def _find_payees(text: str) -> Iterator[tuple[int, int]]:
+    """Who was paid, and where, on a bank statement: the description above
+    the amounts and the whole "To:" or "From:" line under them. Shops and
+    shortened place names there mean nothing to name detection.
+    """
+    for pattern in (_PAYEE_AFTER_AMOUNT, _PAYEE_BEFORE_CARD):
+        for m in pattern.finditer(text):
+            for part, value in m.groupdict().items():
+                start, end = m.span(part)
+                if part == "name" and (words := _TRANSFER_WORDS.match(value)):
+                    start += words.end()
+                if text[start:end].strip():
+                    yield start, start + len(text[start:end].rstrip())
 
 
 def _find_bics(text: str) -> Iterator[re.Match]:
@@ -211,6 +288,7 @@ def _find_bics(text: str) -> Iterator[re.Match]:
 _SIMPLE_RULES = [
     ("EMAIL", _EMAIL),
     ("PHONE", _PHONE),
+    *(("PHONE", pattern) for pattern in _LOOSE_PHONES),
     ("CREDIT_CARD", _MASKED_CARD),
     ("SSN", _SSN),
     ("PPS_NUMBER", _PPS_NUMBER),
@@ -221,10 +299,18 @@ _SIMPLE_RULES = [
     ("EIRCODE", _EIRCODE),
     ("EIRCODE", _EIRCODE_NO_SPACE),
     ("ADDRESS", _ADDRESS_LINE),
+    *(("ADDRESS", pattern) for pattern in _US_ADDRESSES),
     ("PERSON", _TITLED_NAME),
     ("FILE_PATH", _FILE_URI),
     ("URL", _SCHEME_URL),
     ("SOCIAL_PROFILE", _PROFILE_URL),
+]
+
+
+_LABELLED_RULES = [
+    ("PHONE", _LABELLED_PHONE),
+    ("CREDIT_CARD", _CARD_CODE),
+    ("ID_NUMBER", _LABELLED_ID),
 ]
 
 
@@ -237,10 +323,15 @@ def find_regex_matches(text: str) -> list[EntityMatch]:
                 EntityMatch(label, m.group(), m.start(), m.end(), source="regex")
             )
 
-    for m in _find_credit_cards(text):
-        matches.append(
-            EntityMatch("CREDIT_CARD", m.group(), m.start(), m.end(), source="regex")
-        )
+    for start, end in _find_credit_cards(text):
+        matches.append(EntityMatch("CREDIT_CARD", text[start:end], start, end, source="regex"))
+
+    for label, pattern in _LABELLED_RULES:
+        for m in pattern.finditer(text):
+            matches.append(EntityMatch(label, m.group("value"), *m.span("value"), source="regex"))
+
+    for start, end in _find_payees(text):
+        matches.append(EntityMatch("PAYEE", text[start:end], start, end, source="regex"))
 
     for m in _find_bics(text):
         matches.append(

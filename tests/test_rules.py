@@ -233,3 +233,30 @@ def test_international_phone_wrapped_onto_the_next_line(number):
 def test_complete_international_phone_leaves_the_next_line_alone(next_line):
     result = scrub(f"+353 85 555 0142\n{next_line}", use_ner=False)
     assert result.text == f"[PHONE]\n{next_line}"
+
+
+@pytest.mark.parametrize("code", ["D02X576", "d02x576", "D6WXY00", "T12 AB34"])
+def test_eircode_with_and_without_a_space(code):
+    assert scrub(f"Cork, {code}.", use_ner=False).text == "Cork, [EIRCODE]."
+
+
+@pytest.mark.parametrize("text", ["D99X576", "Model B12X576", "D02X5761"])
+def test_codes_that_are_not_eircodes_are_kept(text):
+    assert scrub(text, use_ner=False).text == text
+
+
+@pytest.mark.parametrize(
+    "text, code",
+    [
+        ("IBAN\nBIC\nIE64IRCE92050112345678\nIRCEIE2D\n", "IRCEIE2D"),
+        ("IBAN  BIC\nDE89370400440532013000  COBADEFF370", "COBADEFF370"),
+        ("GB29 NWBK 6016 1331 9268 19\nNWBKGBXX", "NWBKGBXX"),
+    ],
+)
+def test_bic_in_a_table_away_from_its_label(text, code):
+    assert any(m.label == "BIC" and m.text == code for m in find_regex_matches(text))
+
+
+def test_words_near_a_bank_label_are_not_bics():
+    text = "CUSTOMER BALANCES\nIBAN\nBIC\nIE64IRCE92050112345678\nIRCEIE2D\nDELIVERY"
+    assert [m.text for m in find_regex_matches(text) if m.label == "BIC"] == ["IRCEIE2D"]

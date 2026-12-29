@@ -56,6 +56,18 @@ jobs:
           grep -qF "[PERSON]" out.txt
           grep -qF "[EMAIL]" out.txt
 
+      - name: Download image reading on first use, and keep it when updating
+        run: |
+          packages="$(echo "$HOME"/.local/share/pii-scrubber/tools/pii-scrubber/lib/python*/site-packages)"
+          test ! -e "$packages/rapidocr"
+          "$HOME/.local/share/pii-scrubber/tools/pii-scrubber/bin/python" -c "from PIL import Image, ImageDraw, ImageFont; i = Image.new('RGB', (900, 120), 'white'); ImageDraw.Draw(i).text((20, 30), 'Email laura@example.com', font=ImageFont.load_default(48), fill='black'); i.save('sample.png'); i.save('sample.pdf')"
+          pii-scrubber scrub sample.png | grep -F "[EMAIL]"
+          test -e "$packages/rapidocr"
+          pii-scrubber update
+          test -e "$packages/rapidocr"
+          pii-scrubber redact sample.pdf
+          test -s sample_redacted.pdf
+
       - name: Uninstall
         run: |
           pii-scrubber uninstall --yes
@@ -123,6 +135,18 @@ jobs:
           $out = (pii-scrubber scrub --output out.txt sample.txt) -join "`n"
           $out
           if (-not ($out.Contains('[PERSON]') -and $out.Contains('[EMAIL]'))) { throw 'PII was not removed' }
+
+      - name: Download image reading on first use, and keep it when updating
+        run: |
+          $tool = "$env:LOCALAPPDATA\pii-scrubber\tools\pii-scrubber"
+          if (Test-Path "$tool\Lib\site-packages\rapidocr") { throw 'Image reading was installed too early' }
+          & "$tool\Scripts\python.exe" -c "from PIL import Image, ImageDraw, ImageFont; i = Image.new('RGB', (900, 120), 'white'); ImageDraw.Draw(i).text((20, 30), 'Email laura@example.com', font=ImageFont.load_default(48), fill='black'); i.save('sample.png'); i.save('sample.pdf')"
+          $out = (pii-scrubber scrub --output image.txt sample.png) -join "`n"
+          if ($LASTEXITCODE -ne 0 -or -not $out.Contains('[EMAIL]')) { throw "Image was not read: $out" }
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          if (-not (Test-Path "$tool\Lib\site-packages\rapidocr")) { throw 'Updating removed image reading' }
+          pii-scrubber redact sample.pdf
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path sample_redacted.pdf)) { throw 'PDF was not redacted' }
 
       - name: Uninstall
         run: |

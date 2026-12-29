@@ -11,6 +11,7 @@ original file format, instead of flattened plain text.
 
 import csv
 import json
+import re
 import warnings
 from pathlib import Path
 
@@ -37,7 +38,8 @@ def redact_file(
 
     `ocr` (PDF only, on by default) OCRs embedded images (scanned pages,
     photographed IDs, screenshots) and boxes out just the PII found in them.
-    OCR is bundled with the install; pass ocr=False to skip it for speed.
+    Needs the `ocr` extra, and raises OcrUnavailable without it; pass
+    ocr=False to skip images.
 
     `stats`, if given, is filled in with {label: count} of everything redacted.
 
@@ -184,26 +186,27 @@ def _redact_pdf(
             "PDF support requires PyMuPDF. Install with: pip install pii-scrubber[pdf]"
         ) from exc
 
+    image_words: dict[int, list[dict]] = {}
     with fitz.open(str(path)) as doc:
+        results = [
+            scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels) if text.strip() else None
+            for text in (page.get_text() for page in doc)
+        ]
+        names = _full_names(results)
         for page_number, page in enumerate(doc):
             page_text = page.get_text()
             has_broken_glyphs = "�" in page_text
 
             if page_text.strip():
-                result = scrub(
-                    page_text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels
-                )
+                result = results[page_number]
                 _count(stats, result.entities)
-                pii_strings = {e.text for e in result.entities if e.text.strip()}
+                pii_strings = {e.text for e in result.entities if e.text.strip()} | names
+                words = page.get_text("words")
 
                 for pii_text in pii_strings:
-                    rects = page.search_for(pii_text)
-                    if not rects and " " in pii_text:
-                        rects = [
-                            r for word in pii_text.split() for r in page.search_for(word)
-                        ]
-                    for rect in rects:
+                    for rect in _find_all_lines(page, words, pii_text):
                         page.add_redact_annot(rect, fill=(0, 0, 0))
+                _redact_page_signatures(page, words, fitz, stats)
 
             if has_broken_glyphs:
                 if ocr:
@@ -220,11 +223,102 @@ def _redact_pdf(
                     )
 
             if ocr:
-                _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats)
+                _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, image_words, stats)
 
             page.apply_redactions()
 
-        doc.save(str(output_path))
+        _save_without_originals(doc, output_path)
+
+
+def _full_names(results) -> set[str]:
+    """Names of two or more words found anywhere in the document. They are
+    removed from every page, since the same name can be recognised in one
+    place and missed in another.
+    """
+    return {
+        line.strip()
+        for result in results if result
+        for entity in result.entities if entity.label == "PERSON"
+        for line in entity.text.splitlines() if len(line.split()) >= 2
+    }
+
+
+def _find_on_page(page, words, text: str) -> list:
+    """Where `text` is on the page, leaving out hits inside a longer word.
+
+    PDF search ignores case and word boundaries, so "US" would also hit
+    "usage". A hit is only dropped when the word around it is certain.
+    """
+    rects = page.search_for(text)
+    if not re.fullmatch(r"\w+", text):
+        return rects
+    whole = re.compile(rf"(?<!\w){re.escape(text)}(?!\w)", 0 if len(text) <= 3 else re.IGNORECASE)
+
+    def inside_longer_word(rect) -> bool:
+        x, y = (rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2
+        around = [w[4] for w in words if w[0] <= x <= w[2] and w[1] <= y <= w[3]]
+        return bool(around) and all(text.lower() in w.lower() and not whole.search(w) for w in around)
+
+    return [rect for rect in rects if not inside_longer_word(rect)]
+
+
+def _find_all_lines(page, words, text: str) -> list:
+    """Where every line of `text` is. PDF search can match only part of a
+    multi-line entity, so any line it left visible is looked for on its own,
+    and word by word if that fails too. Lines of two or more words, such as
+    a full name, are always looked for on the whole page.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    rects = _find_on_page(page, words, text)
+    if len(lines) == 1 and rects:
+        return rects
+    hidden = {
+        w[4] for w in words
+        if any(r.x0 <= (w[0] + w[2]) / 2 <= r.x1 and r.y0 <= (w[1] + w[3]) / 2 <= r.y1 for r in rects)
+    }
+    for line in lines:
+        if len(line.split()) < 2 and line in hidden:
+            continue
+        rects += _find_on_page(page, words, line) or [
+            r for word in line.split() for r in _find_on_page(page, words, word)
+        ]
+    return rects
+
+
+def _redact_page_signatures(page, words, fitz, stats=None) -> None:
+    """Signatures drawn or pasted next to a label in the page's own text."""
+    from .signatures import find_signatures, has_label
+
+    as_words = [
+        {"text": w[4], "left": w[0], "top": w[1], "width": w[2] - w[0], "height": w[3] - w[1],
+         "block_num": w[5], "line_num": w[6]}
+        for w in words
+    ]
+    if not has_label(as_words):
+        return
+    from PIL import Image
+
+    zoom = 2
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    scaled = [
+        {**w, **{k: int(w[k] * zoom) for k in ("left", "top", "width", "height")}} for w in as_words
+    ]
+    for box in find_signatures(image, scaled):
+        _count_signature(stats)
+        page.add_redact_annot(fitz.Rect(*(v / zoom for v in box)), fill=(0, 0, 0))
+
+
+def _count_signature(stats: dict | None) -> None:
+    if stats is not None:
+        stats["SIGNATURE"] = stats.get("SIGNATURE", 0) + 1
+
+
+def _save_without_originals(doc, output_path: Path) -> None:
+    """Redacting replaces images and text but leaves the originals in the
+    file as unused objects, where they can be extracted. garbage=3 drops them.
+    """
+    doc.save(str(output_path), garbage=3, deflate=True)
 
 
 def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None) -> None:
@@ -233,7 +327,7 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
     the page and redacts via OCR word bounding boxes instead, so PII isn't
     silently missed just because the text layer is broken.
     """
-    from .ocr import ocr_words_with_boxes
+    from .ocr import OcrUnavailable, ocr_words_with_boxes
 
     zoom = 3
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
@@ -241,6 +335,8 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
 
     try:
         words = ocr_words_with_boxes(img_bytes)
+    except OcrUnavailable:
+        raise
     except Exception:
         return
     if not words:
@@ -288,12 +384,18 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
             page.add_redact_annot(fitz.Rect(x0, y0, x1, y1), fill=(0, 0, 0))
 
 
-def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats=None) -> None:
+def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, image_words, stats=None) -> None:
     """OCR each image on the page and black out just the words that contain
     PII (not the whole image), mapping OCR pixel boxes onto the page.
+    `image_words` keeps what was read, so a logo on every page is read once.
     """
+    from io import BytesIO
+
+    from PIL import Image
+
     from .image_redact import _words_to_text
-    from .ocr import ocr_words_with_boxes
+    from .ocr import OcrUnavailable, ocr_words_with_boxes
+    from .signatures import find_signatures, has_label
 
     for img in page.get_images(full=True):
         xref = img[0]
@@ -302,7 +404,11 @@ def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats=N
             px_w, px_h = info["width"], info["height"]
             if px_w < 40 or px_h < 12:
                 continue
-            words = ocr_words_with_boxes(info["image"])
+            if xref not in image_words:
+                image_words[xref] = ocr_words_with_boxes(info["image"])
+            words = image_words[xref]
+        except OcrUnavailable:
+            raise
         except Exception:  # noqa: S112
             continue
         if not words:
@@ -310,12 +416,22 @@ def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats=N
 
         text, offsets = _words_to_text(words)
         result = scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
-        if not result.entities:
+        signatures = []
+        if has_label(words):
+            with Image.open(BytesIO(info["image"])) as picture:
+                signatures = find_signatures(picture.convert("RGB"), words)
+        if not result.entities and not signatures:
             continue
         _count(stats, result.entities)
 
         for rect in page.get_image_rects(xref):
             sx, sy = rect.width / px_w, rect.height / px_h
+            for x0, y0, x1, y1 in signatures:
+                _count_signature(stats)
+                page.add_redact_annot(
+                    fitz.Rect(rect.x0 + x0 * sx, rect.y0 + y0 * sy, rect.x0 + x1 * sx, rect.y0 + y1 * sy),
+                    fill=(0, 0, 0),
+                )
             for entity in result.entities:
                 hit = [words[i] for s, e, i in offsets if s < entity.end and e > entity.start]
                 by_line: dict[tuple, list[dict]] = {}

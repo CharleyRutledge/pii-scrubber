@@ -108,12 +108,24 @@ _BIC_LABEL = re.compile(
     r"(?:BIC|SWIFT)(?:[/\s-]*(?:BIC|SWIFT))?(?:[/\s-]*code)?[^A-Za-z0-9]{0,4}$",
     re.IGNORECASE,
 )
+_BANK_LABEL = re.compile(r"\b(?:BIC|SWIFT|IBAN)\b", re.IGNORECASE)
 
 _MAC_ADDRESS = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b")
 
 _PPS_NUMBER = re.compile(r"(?<!\d)\d{7}[A-Za-z](?:[AaWw])?")
 
 _EIRCODE = re.compile(r"\b[A-Za-z]\d[0-9A-Za-z] [0-9A-Za-z]{4}\b")
+_EIRCODE_ROUTING_KEYS = (
+    "A41 A42 A45 A63 A67 A75 A81 A82 A83 A84 A85 A86 A91 A92 A94 A96 A98 C15 D01 D02 D03 D04 D05 D06 D07 "
+    "D08 D09 D10 D11 D12 D13 D14 D15 D16 D17 D18 D20 D22 D24 D6W E21 E25 E32 E34 E41 E45 E53 E91 F12 F23 "
+    "F26 F28 F31 F35 F42 F45 F52 F56 F91 F92 F93 F94 H12 H14 H16 H18 H23 H53 H54 H62 H65 H71 H91 K32 K34 "
+    "K36 K45 K56 K67 K78 N37 N39 N41 N91 P12 P14 P17 P24 P25 P31 P32 P36 P43 P47 P51 P56 P61 P67 P72 P75 "
+    "P81 P85 R14 R21 R32 R35 R42 R45 R51 R56 R93 R95 T12 T23 T34 T45 T56 V14 V15 V23 V31 V35 V42 V92 V93 "
+    "V94 V95 W12 W23 W34 W91 X35 X42 X91 Y14 Y21 Y25 Y34 Y35"
+).replace(" ", "|")
+_EIRCODE_NO_SPACE = re.compile(
+    rf"\b(?:{_EIRCODE_ROUTING_KEYS})[0-9AC-FHKNPRTV-Y]{{4}}\b", re.IGNORECASE
+)
 
 _ADDRESS_SUFFIXES_ANY_CASE = [
     "Road", "Rd\\.?", "Street", "St\\.?", "Avenue", "Ave\\.?", "Lane", "Ln\\.?",
@@ -177,11 +189,22 @@ def _find_credit_cards(text: str) -> Iterator[re.Match]:
 
 
 def _find_bics(text: str) -> Iterator[re.Match]:
+    """Codes right after a BIC or SWIFT label, or near any bank label.
+
+    Tables often list the labels first and the values after them. There, a
+    code must have a digit in it or match the bank in a nearby IBAN, so that
+    capitalised words such as CUSTOMER are left alone.
+    """
     for m in _BIC.finditer(text):
         if m.group(1) not in _ISO_3166_ALPHA2:
             continue
         preceding = text[max(0, m.start() - 24):m.start()]
         if _BIC_LABEL.search(preceding):
+            yield m
+            continue
+        nearby = text[max(0, m.start() - 200):m.end() + 200]
+        same_bank = any(i.group().replace(" ", "")[4:8] == m.group()[:4] for i in _IBAN.finditer(nearby))
+        if same_bank or (_BANK_LABEL.search(nearby) and any(c.isdigit() for c in m.group())):
             yield m
 
 
@@ -196,6 +219,7 @@ _SIMPLE_RULES = [
     ("MAC_ADDRESS", _MAC_ADDRESS),
     ("IBAN", _IBAN),
     ("EIRCODE", _EIRCODE),
+    ("EIRCODE", _EIRCODE_NO_SPACE),
     ("ADDRESS", _ADDRESS_LINE),
     ("PERSON", _TITLED_NAME),
     ("FILE_PATH", _FILE_URI),

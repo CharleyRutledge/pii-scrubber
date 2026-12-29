@@ -8,6 +8,7 @@ boxes over every word that belongs to a detected PII span. Requires the
 from pathlib import Path
 
 from .core import ScrubResult, scrub
+from .signatures import find_signatures
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff", ".gif"}
 
@@ -86,6 +87,10 @@ def redact_image(
                 x1 = max(w["left"] + w["width"] for w in line) + _PAD
                 y1 = max(w["top"] + w["height"] for w in line) + _PAD
                 draw.rectangle([x0, y0, x1, y1], fill=(0, 0, 0) if out.mode != "L" else 0)
+        for box in find_signatures(upright, words):
+            if stats is not None:
+                stats["SIGNATURE"] = stats.get("SIGNATURE", 0) + 1
+            draw.rectangle(box, fill=(0, 0, 0) if out.mode != "L" else 0)
         opts = {
             ".png": {"optimize": True},
             ".jpg": {"quality": 95, "optimize": True, "subsampling": 0},

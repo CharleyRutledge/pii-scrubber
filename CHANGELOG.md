@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - 2026-12-29
+
+- **One-line installers** for macOS, Linux and Windows that need no existing Python.
+- **New commands:** `pii-scrubber update` and `pii-scrubber uninstall`, for copies set up by the installers.
+- **Clear errors:** corrupt, unsupported or non-UTF-8 files, missing output folders and invalid ports now give a one-line message instead of a Python traceback.
+- **Docs site** at https://charleyrutledge.github.io/pii-scrubber/.
+
 ## 0.3.0 - 2026-12-03
 
 - **Web UI:** `pii-scrubber` (no arguments) / `pii-scrubber web` opens a local drag-and-drop page. Click-to-choose or drop multiple files; per-file counts, preview, download.

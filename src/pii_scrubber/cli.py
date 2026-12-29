@@ -1,12 +1,15 @@
 """Command-line interface: `pii-scrubber scrub <file>` / `pii-scrubber redact <file>`."""
 
+import json
 import os
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import click
 
+from . import selfmanage
 from .core import scrub_file
 from .diagnostics import (
     check_ner_available,
@@ -29,8 +32,35 @@ def main(ctx: click.Context) -> None:
         ctx.invoke(web)
 
 
+@contextmanager
+def _friendly_errors(path: str):
+    """Turn failures caused by the input file or output path into one-line messages."""
+    from docx.opc.exceptions import PackageNotFoundError
+    from pymupdf import FileDataError
+
+    try:
+        yield
+    except (FileDataError, PackageNotFoundError):
+        raise click.ClickException(
+            f"Couldn't open {path}. It may be corrupt, or not really a {Path(path).suffix} file."
+        ) from None
+    except json.JSONDecodeError as exc:
+        raise click.ClickException(f"{path} is not valid JSON: {exc}") from None
+    except UnicodeDecodeError:
+        raise click.ClickException(
+            f"{path} doesn't look like a UTF-8 text file (it may be binary or use another encoding)."
+        ) from None
+    except ImportError as exc:
+        raise click.ClickException(
+            f"{exc}\nRun pii-scrubber doctor to find out why, or add --no-ner to skip name detection."
+        ) from None
+    except (ValueError, OSError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from None
+
+
 def _run_scrub(path: str, no_ner: bool, output: str | None, open_after: bool) -> None:
-    result = scrub_file(path, use_ner=not no_ner)
+    with _friendly_errors(path):
+        result = scrub_file(path, use_ner=not no_ner)
     click.echo(result.text)
     click.echo("", err=True)
     if result.counts:
@@ -49,7 +79,8 @@ def _run_scrub(path: str, no_ner: bool, output: str | None, open_after: bool) ->
         out_path = Path(name)
 
     if out_path is not None:
-        out_path.write_text(result.text, encoding="utf-8")
+        with _friendly_errors(path):
+            out_path.write_text(result.text, encoding="utf-8")
 
     if open_after and out_path is not None:
         open_with_default_app(out_path)
@@ -82,12 +113,13 @@ def scrub(path: str, no_ner: bool, output: str | None, open_after: bool) -> None
                    "redacted file with (Windows) or the OS default app (macOS/Linux).")
 def redact(path: str, output: str | None, no_ner: bool, ocr: bool, open_after: bool) -> None:
     """Write a redacted copy of PATH in its original file format."""
-    out_path = redact_file(path, output_path=output, use_ner=not no_ner, ocr=ocr, open_after=open_after)
+    with _friendly_errors(path):
+        out_path = redact_file(path, output_path=output, use_ner=not no_ner, ocr=ocr, open_after=open_after)
     click.echo(f"Wrote {out_path}")
 
 
 @main.command()
-@click.option("--port", default=8765, show_default=True, help="Local port to listen on.")
+@click.option("--port", type=click.IntRange(0, 65535), default=8765, show_default=True, help="Local port to listen on.")
 @click.option("--no-browser", is_flag=True, help="Don't open the browser automatically.")
 def web(port: int = 8765, no_browser: bool = False) -> None:
     """Open a drag-and-drop page in your browser to scrub files.
@@ -159,6 +191,29 @@ def doctor() -> None:
         default=False,
     ):
         open_code_integrity_event_log()
+
+
+@main.command()
+def update() -> None:
+    """Get the newest version."""
+    if not selfmanage.installed_by_script():
+        raise click.ClickException("This copy was installed with pip. Run: pip install --upgrade pii-scrubber")
+    if sys.platform == "win32":
+        click.echo("Updating in a new window.")
+    sys.exit(selfmanage.update())
+
+
+@main.command()
+@click.option("--yes", is_flag=True, help="Don't ask first.")
+def uninstall(yes: bool) -> None:
+    """Remove PII Scrubber from this computer. Your own files are not touched."""
+    if not selfmanage.installed_by_script():
+        raise click.ClickException("This copy was installed with pip. Run: pip uninstall pii-scrubber")
+    click.echo(f"This deletes {selfmanage.install_root()} and the pii-scrubber command.")
+    if not yes:
+        click.confirm("Remove PII Scrubber?", abort=True)
+    selfmanage.uninstall()
+    click.echo("Finishing in a new window." if sys.platform == "win32" else "PII Scrubber has been removed.")
 
 
 if __name__ == "__main__":

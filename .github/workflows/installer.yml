@@ -1,0 +1,103 @@
+name: installer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PII_SCRUBBER_PACKAGE: ${{ github.workspace }}
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PII_SCRUBBER_INSTALLER: file://${{ github.workspace }}/install
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install
+        run: |
+          bash < install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Update
+        run: pii-scrubber update
+
+      - name: Scrub a sample
+        run: |
+          pii-scrubber doctor
+          echo "Contact Laura Bennett at laura@example.com" > sample.txt
+          pii-scrubber scrub sample.txt | tee out.txt
+          grep -qF "[PERSON]" out.txt
+          grep -qF "[EMAIL]" out.txt
+
+      - name: Uninstall
+        run: |
+          pii-scrubber uninstall --yes
+          test ! -e "$HOME/.local/bin/pii-scrubber"
+          test ! -e "$HOME/.local/share/pii-scrubber"
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    env:
+      PII_SCRUBBER_INSTALLER: file:///${{ github.workspace }}/install
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install
+        run: |
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          "$env:LOCALAPPDATA\pii-scrubber\bin" >> $env:GITHUB_PATH
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*pii-scrubber*') { throw 'PATH was not set' }
+
+      - name: Update
+        run: |
+          $exe = "$env:LOCALAPPDATA\pii-scrubber\bin\pii-scrubber.exe"
+          $before = (Get-Item "$env:LOCALAPPDATA\pii-scrubber\tools\pii-scrubber\pyvenv.cfg").LastWriteTimeUtc
+          pii-scrubber update
+          foreach ($i in 1..60) {
+            Start-Sleep 5
+            $cfg = Get-Item "$env:LOCALAPPDATA\pii-scrubber\tools\pii-scrubber\pyvenv.cfg" -ErrorAction SilentlyContinue
+            $busy = Test-Path "$env:LOCALAPPDATA\pii-scrubber\tmp-*"
+            if ($cfg -and $cfg.LastWriteTimeUtc -gt $before -and -not $busy) { break }
+          }
+          if (-not $cfg -or $cfg.LastWriteTimeUtc -le $before -or $busy) { throw 'The update did not finish' }
+          & $exe --version
+
+      - name: Scrub a sample
+        run: |
+          pii-scrubber doctor
+          if ($LASTEXITCODE -ne 0) { throw 'doctor failed' }
+          Set-Content sample.txt 'Contact Laura Bennett at laura@example.com' -Encoding ascii
+          $out = (pii-scrubber scrub --output out.txt sample.txt) -join "`n"
+          $out
+          if (-not ($out.Contains('[PERSON]') -and $out.Contains('[EMAIL]'))) { throw 'PII was not removed' }
+
+      - name: Uninstall
+        run: |
+          pii-scrubber uninstall --yes
+          foreach ($i in 1..24) {
+            Start-Sleep 5
+            if (-not (Test-Path "$env:LOCALAPPDATA\pii-scrubber")) { break }
+          }
+          Start-Sleep 3
+          if (Test-Path "$env:LOCALAPPDATA\pii-scrubber") { throw 'Files were left behind' }
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -like '*pii-scrubber*') { throw 'PATH was not cleaned' }

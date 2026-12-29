@@ -83,6 +83,13 @@ in the sample). `tests/test_e2e_recording.py` runs the same pipeline in CI
 to catch it failing outright, but won't catch a stale GIF - that needs a
 human to notice the diff and rerun the command above.
 
+## Website and installers
+
+`docs/` is the website, built by GitHub Pages from `main` (Settings -> Pages -> Deploy from a
+branch -> `main`, `/docs`). `install.sh` and `install.ps1` are served straight from `main`, so a
+merged change to them is live at once. The `installer` workflow runs both on Linux, macOS and
+Windows. They pin the spaCy model version, so update it when moving to a new spaCy minor version.
+
 ## Releasing to PyPI
 
 `.github/workflows/release.yml` creates the release and publishes automatically

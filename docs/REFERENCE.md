@@ -76,7 +76,7 @@ with a real public checksum, contributions are welcome.
 | Bosnia and Herzegovina | `BA_JMB` | weighted mod 11 (see note below) |
 | Ukraine | `UA_RNOKPP` | weighted mod 11 mod 10 |
 | Taiwan | `TW_ID` | letter-weighted positional sum |
-| India | `IN_AADHAAR` | Luhn |
+| India | `IN_AADHAAR` | Verhoeff |
 | Chile | `CL_RUT` | mod 11, cycling weights |
 | Czech Republic / Slovakia | `CZ_SK_RODNE_CISLO` | divisible by 11 |
 

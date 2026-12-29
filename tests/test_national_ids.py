@@ -1,4 +1,4 @@
-from pii_scrubber.national_ids import find_national_id_matches
+from pii_scrubber.national_ids import _in_aadhaar_ok, find_national_id_matches
 
 
 def _labels(text: str) -> set[str]:
@@ -293,8 +293,14 @@ def test_indian_aadhaar_valid_checksum():
 
     fake = Faker("en_IN")
     Faker.seed(1)
-    valid_aadhaar = fake.aadhaar_id()
-    assert "IN_AADHAAR" in _labels(f"Aadhaar: {valid_aadhaar}")
+    for _ in range(50):
+        assert "IN_AADHAAR" in _labels(f"Aadhaar: {fake.aadhaar_id()}")
+
+
+def test_verhoeff_published_example():
+    assert _in_aadhaar_ok("2363")
+    assert not _in_aadhaar_ok("2364")
+    assert not _in_aadhaar_ok("2633")
 
 
 def test_chilean_rut_valid_checksum_with_dotted_grouping():

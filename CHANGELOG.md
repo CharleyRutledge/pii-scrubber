@@ -5,6 +5,7 @@
 - **One-line installers** for macOS, Linux and Windows that need no existing Python.
 - **New commands:** `pii-scrubber update` and `pii-scrubber uninstall`, for copies set up by the installers.
 - **Clear errors:** corrupt, unsupported or non-UTF-8 files, missing output folders and invalid ports now give a one-line message instead of a Python traceback.
+- **Aadhaar (India):** numbers are now checked with the correct Verhoeff checksum. Most valid numbers were missed before.
 - **Docs site** at https://charleyrutledge.github.io/pii-scrubber/.
 
 ## 0.3.0 - 2026-12-03

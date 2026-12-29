@@ -18,6 +18,13 @@ and your files are never uploaded.
 <figcaption><span>A made-up letter. The blacked-out parts are what PII Scrubber removed from it as a PDF.</span><button class="peek" type="button" aria-pressed="false" hidden>Show original</button></figcaption>
 </figure>
 
+<div class="note" markdown="1">
+Updating from 0.5.2 or earlier?
+
+Older versions left personal data in parts of a file you don't see, such as a PDF's author or a Word header. Run
+`pii-scrubber update`, then redact files you have already shared again.
+</div>
+
 ## Watch it work
 
 <video controls preload="none" width="1200" height="750" style="max-width:100%;height:auto;border:1px solid var(--line);border-radius:12px" poster="{{ '/assets/tour.png' | relative_url }}">

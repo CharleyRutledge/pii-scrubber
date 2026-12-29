@@ -30,4 +30,5 @@ from pii_scrubber import redact_file
 redact_file("contract.docx")
 ```
 
-This writes `contract_redacted.docx` next to the original.
+This writes `contract_redacted.docx` next to the original. The original is never changed: using it as the output file raises
+`ValueError`.

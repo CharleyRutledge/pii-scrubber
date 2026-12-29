@@ -204,13 +204,9 @@ def _redact_pdf(
                 words = page.get_text("words")
 
                 for pii_text in pii_strings:
-                    rects = _find_on_page(page, words, pii_text)
-                    if not rects and " " in pii_text:
-                        rects = [
-                            r for word in pii_text.split() for r in _find_on_page(page, words, word)
-                        ]
-                    for rect in rects:
+                    for rect in _find_all_lines(page, words, pii_text):
                         page.add_redact_annot(rect, fill=(0, 0, 0))
+                _redact_page_signatures(page, words, fitz, stats)
 
             if has_broken_glyphs:
                 if ocr:
@@ -264,6 +260,58 @@ def _find_on_page(page, words, text: str) -> list:
         return bool(around) and all(text.lower() in w.lower() and not whole.search(w) for w in around)
 
     return [rect for rect in rects if not inside_longer_word(rect)]
+
+
+def _find_all_lines(page, words, text: str) -> list:
+    """Where every line of `text` is. PDF search can match only part of a
+    multi-line entity, so any line it left visible is looked for on its own,
+    and word by word if that fails too. Lines of two or more words, such as
+    a full name, are always looked for on the whole page.
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    rects = _find_on_page(page, words, text)
+    if len(lines) == 1 and rects:
+        return rects
+    hidden = {
+        w[4] for w in words
+        if any(r.x0 <= (w[0] + w[2]) / 2 <= r.x1 and r.y0 <= (w[1] + w[3]) / 2 <= r.y1 for r in rects)
+    }
+    for line in lines:
+        if len(line.split()) < 2 and line in hidden:
+            continue
+        rects += _find_on_page(page, words, line) or [
+            r for word in line.split() for r in _find_on_page(page, words, word)
+        ]
+    return rects
+
+
+def _redact_page_signatures(page, words, fitz, stats=None) -> None:
+    """Signatures drawn or pasted next to a label in the page's own text."""
+    from .signatures import find_signatures, has_label
+
+    as_words = [
+        {"text": w[4], "left": w[0], "top": w[1], "width": w[2] - w[0], "height": w[3] - w[1],
+         "block_num": w[5], "line_num": w[6]}
+        for w in words
+    ]
+    if not has_label(as_words):
+        return
+    from PIL import Image
+
+    zoom = 2
+    pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
+    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    scaled = [
+        {**w, **{k: int(w[k] * zoom) for k in ("left", "top", "width", "height")}} for w in as_words
+    ]
+    for box in find_signatures(image, scaled):
+        _count_signature(stats)
+        page.add_redact_annot(fitz.Rect(*(v / zoom for v in box)), fill=(0, 0, 0))
+
+
+def _count_signature(stats: dict | None) -> None:
+    if stats is not None:
+        stats["SIGNATURE"] = stats.get("SIGNATURE", 0) + 1
 
 
 def _save_without_originals(doc, output_path: Path) -> None:
@@ -341,8 +389,13 @@ def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, image_w
     PII (not the whole image), mapping OCR pixel boxes onto the page.
     `image_words` keeps what was read, so a logo on every page is read once.
     """
+    from io import BytesIO
+
+    from PIL import Image
+
     from .image_redact import _words_to_text
     from .ocr import OcrUnavailable, ocr_words_with_boxes
+    from .signatures import find_signatures, has_label
 
     for img in page.get_images(full=True):
         xref = img[0]
@@ -363,12 +416,22 @@ def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, image_w
 
         text, offsets = _words_to_text(words)
         result = scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels)
-        if not result.entities:
+        signatures = []
+        if has_label(words):
+            with Image.open(BytesIO(info["image"])) as picture:
+                signatures = find_signatures(picture.convert("RGB"), words)
+        if not result.entities and not signatures:
             continue
         _count(stats, result.entities)
 
         for rect in page.get_image_rects(xref):
             sx, sy = rect.width / px_w, rect.height / px_h
+            for x0, y0, x1, y1 in signatures:
+                _count_signature(stats)
+                page.add_redact_annot(
+                    fitz.Rect(rect.x0 + x0 * sx, rect.y0 + y0 * sy, rect.x0 + x1 * sx, rect.y0 + y1 * sy),
+                    fill=(0, 0, 0),
+                )
             for entity in result.entities:
                 hit = [words[i] for s, e, i in offsets if s < entity.end and e > entity.start]
                 by_line: dict[tuple, list[dict]] = {}

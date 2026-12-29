@@ -275,3 +275,26 @@ def test_pdf_name_found_once_is_removed_everywhere(tmp_path, monkeypatch):
     _pdf(src, ["Transfer to LAURA BENNETT", "To: LAURA BENNETT", "Nov 2"], ["Transfer from Laura Bennett"])
     with pymupdf.open(redact_file(src)) as doc:
         assert not any("bennett" in page.get_text().lower() for page in doc)
+
+
+def test_pdf_removes_every_line_of_an_address_block(tmp_path, monkeypatch):
+    import pymupdf
+
+    block = "Cork\nCork\nT12AB34\n"
+    monkeypatch.setattr("pii_scrubber.redact.scrub", _entity_scrub(("PERSON", block)))
+    src = tmp_path / "block.pdf"
+    _pdf(src, ["9 Mill Lane", "Cork", "Cork", "T12AB34"])
+    with pymupdf.open(redact_file(src)) as doc:
+        text = doc[0].get_text()
+    assert "Cork" not in text and "T12AB34" not in text
+
+
+def test_pdf_heading_caught_with_a_name_is_not_removed_everywhere(tmp_path, monkeypatch):
+    import pymupdf
+
+    monkeypatch.setattr("pii_scrubber.redact.scrub", _entity_scrub(("PERSON", "LAURA BENNETT\nBalance")))
+    src = tmp_path / "heading.pdf"
+    _pdf(src, ["LAURA BENNETT", "Balance", "Closing balance"])
+    with pymupdf.open(redact_file(src)) as doc:
+        text = doc[0].get_text()
+    assert "BENNETT" not in text and "Closing balance" in text

@@ -108,6 +108,7 @@ _BIC_LABEL = re.compile(
     r"(?:BIC|SWIFT)(?:[/\s-]*(?:BIC|SWIFT))?(?:[/\s-]*code)?[^A-Za-z0-9]{0,4}$",
     re.IGNORECASE,
 )
+_BANK_LABEL = re.compile(r"\b(?:BIC|SWIFT|IBAN)\b", re.IGNORECASE)
 
 _MAC_ADDRESS = re.compile(r"\b(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\b")
 
@@ -188,11 +189,22 @@ def _find_credit_cards(text: str) -> Iterator[re.Match]:
 
 
 def _find_bics(text: str) -> Iterator[re.Match]:
+    """Codes right after a BIC or SWIFT label, or near any bank label.
+
+    Tables often list the labels first and the values after them. There, a
+    code must have a digit in it or match the bank in a nearby IBAN, so that
+    capitalised words such as CUSTOMER are left alone.
+    """
     for m in _BIC.finditer(text):
         if m.group(1) not in _ISO_3166_ALPHA2:
             continue
         preceding = text[max(0, m.start() - 24):m.start()]
         if _BIC_LABEL.search(preceding):
+            yield m
+            continue
+        nearby = text[max(0, m.start() - 200):m.end() + 200]
+        same_bank = any(i.group().replace(" ", "")[4:8] == m.group()[:4] for i in _IBAN.finditer(nearby))
+        if same_bank or (_BANK_LABEL.search(nearby) and any(c.isdigit() for c in m.group())):
             yield m
 
 

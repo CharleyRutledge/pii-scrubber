@@ -4,6 +4,9 @@
 
 - **Security: redacted PDFs no longer contain the original images.** Text in a scan was blacked out on the page, but the unredacted image was still stored inside the file and could be extracted. **Redact scanned PDFs, and PDFs with images, again if you shared a copy made with an earlier version.** The new files are also much smaller.
 - **Names in PDFs:** a full name found once is now removed from every page, including where it was missed before.
+- **Signatures** next to a "Signature" or "Signed" label are now blacked out, in images and PDFs.
+- **PDFs:** every line of a detected block is now removed. Part of it could stay visible before.
+- **BIC codes** in a table, away from their label, are now removed.
 - **Eircodes** written without a space, such as D02X576, are now removed.
 - **PDFs:** redacting a short word such as US no longer blacks out part of words like "usage".
 - **Smaller install:** about 430 MB instead of 730 MB with the install script. The part that reads images is downloaded the first time a file needs it, and works offline after that. If it can't be downloaded, you get an error and no file, never a file with its images unchecked.

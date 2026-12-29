@@ -10,6 +10,7 @@ description: The personal information PII Scrubber looks for, and the files it c
 | Names and places | People, locations, organisations and affiliations in English text |
 | Contact details | Emails, street addresses, links, social profiles, and phone numbers such as +44 20 7946 0958, 085 555 0142 or (415) 555-0142 |
 | National IDs | Formats from 39 countries. Check digits are verified where the format has them |
+| Signatures | Handwriting next to a "Signature" or "Signed" label, in images and PDFs |
 | Money | Credit card numbers, IBANs and BIC codes |
 | Passports | The two machine-readable lines, from any country |
 | Health insurance | German KVNR, UK NHS and Ontario health numbers |

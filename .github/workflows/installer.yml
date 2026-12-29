@@ -111,7 +111,7 @@ jobs:
           $refused = $false
           try { Get-Content -Raw install.ps1 | Invoke-Expression } catch { $refused = "$_" -like '*is open*' }
           if (-not $refused) { throw 'Installed over an open copy' }
-          Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($root) } | Stop-Process -Force
+          Get-Process | Where-Object { ([string]$_.Path).StartsWith($root) } | Stop-Process -Force -ErrorAction SilentlyContinue
           Start-Sleep 2
           Get-Content -Raw install.ps1 | Invoke-Expression
 

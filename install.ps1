@@ -22,7 +22,7 @@ param([switch]$Uninstall)
     $model = 'en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl'
 
     foreach ($i in 1..10) {
-        $open = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$root\", 'OrdinalIgnoreCase') }
+        $open = Get-Process | Where-Object { ([string]$_.Path).StartsWith("$root\", 'OrdinalIgnoreCase') }
         if (-not $open) { break }
         Start-Sleep -Milliseconds 500
     }

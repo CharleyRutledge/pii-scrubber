@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2 - 2026-12-29
+
+- **A town written in small letters** is now removed when the same town, capitalised, was read as a person's name. 0.5.1 missed this.
+
 ## 0.5.1 - 2026-12-29
 
 - **Bank statements:** the shop or person on each transaction, and the place next to it, are now removed as `PAYEE`, even when name detection doesn't know them.

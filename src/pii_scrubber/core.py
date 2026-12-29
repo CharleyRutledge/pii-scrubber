@@ -119,11 +119,12 @@ def _find_adjacent_location_lines(text: str, matches: list[EntityMatch]) -> list
 
 def _find_repeated_place_lines(text: str, matches: list[EntityMatch]) -> list[EntityMatch]:
     """A line that is only a place found elsewhere, written differently, such
-    as "limerick" in an address block above "Co Limerick".
+    as "limerick" in an address block above "Co Limerick". Name detection
+    often takes a town for a person, so both labels count.
     """
     places = {
         line.strip().casefold()
-        for m in matches if m.label == "LOCATION"
+        for m in matches if m.label in ("LOCATION", "PERSON")
         for line in m.text.splitlines() if len(line.strip()) >= 4
     }
     if not places:

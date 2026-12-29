@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pii-scrubber"
-version = "0.5.1"
+version = "0.5.2"
 description = "Scrub personally identifiable information from documents using regex rules and spaCy NER."
 readme = "README.md"
 requires-python = ">=3.10"

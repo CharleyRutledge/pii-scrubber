@@ -36,8 +36,8 @@ jobs:
       - name: Keep one copy, and refuse to change it while open
         run: |
           root="$HOME/.local/share/pii-scrubber"
-          test "$(ls "$root/tools" | grep -vc '^\.')" = 1
-          test "$(ls -d "$root"/python/cpython-3.12.*/ | wc -l)" = 1
+          test "$(ls "$root/tools" | grep -vc '^\.')" -eq 1
+          test "$(ls -d "$root"/python/cpython-3.12.*/ | wc -l)" -eq 1
           test -z "$(ls -d "$root"/tmp.* 2>/dev/null)"
           pii-scrubber web --no-browser --port 9123 &
           sleep 8

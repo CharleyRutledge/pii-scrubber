@@ -11,6 +11,7 @@ original file format, instead of flattened plain text.
 
 import csv
 import json
+import re
 import warnings
 from pathlib import Path
 
@@ -187,22 +188,26 @@ def _redact_pdf(
 
     image_words: dict[int, list[dict]] = {}
     with fitz.open(str(path)) as doc:
+        results = [
+            scrub(text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels) if text.strip() else None
+            for text in (page.get_text() for page in doc)
+        ]
+        names = _full_names(results)
         for page_number, page in enumerate(doc):
             page_text = page.get_text()
             has_broken_glyphs = "�" in page_text
 
             if page_text.strip():
-                result = scrub(
-                    page_text, use_ner=use_ner, ner_model=ner_model, ner_labels=ner_labels
-                )
+                result = results[page_number]
                 _count(stats, result.entities)
-                pii_strings = {e.text for e in result.entities if e.text.strip()}
+                pii_strings = {e.text for e in result.entities if e.text.strip()} | names
+                words = page.get_text("words")
 
                 for pii_text in pii_strings:
-                    rects = page.search_for(pii_text)
+                    rects = _find_on_page(page, words, pii_text)
                     if not rects and " " in pii_text:
                         rects = [
-                            r for word in pii_text.split() for r in page.search_for(word)
+                            r for word in pii_text.split() for r in _find_on_page(page, words, word)
                         ]
                     for rect in rects:
                         page.add_redact_annot(rect, fill=(0, 0, 0))
@@ -227,6 +232,38 @@ def _redact_pdf(
             page.apply_redactions()
 
         _save_without_originals(doc, output_path)
+
+
+def _full_names(results) -> set[str]:
+    """Names of two or more words found anywhere in the document. They are
+    removed from every page, since the same name can be recognised in one
+    place and missed in another.
+    """
+    return {
+        line.strip()
+        for result in results if result
+        for entity in result.entities if entity.label == "PERSON"
+        for line in entity.text.splitlines() if len(line.split()) >= 2
+    }
+
+
+def _find_on_page(page, words, text: str) -> list:
+    """Where `text` is on the page, leaving out hits inside a longer word.
+
+    PDF search ignores case and word boundaries, so "US" would also hit
+    "usage". A hit is only dropped when the word around it is certain.
+    """
+    rects = page.search_for(text)
+    if not re.fullmatch(r"\w+", text):
+        return rects
+    whole = re.compile(rf"(?<!\w){re.escape(text)}(?!\w)", 0 if len(text) <= 3 else re.IGNORECASE)
+
+    def inside_longer_word(rect) -> bool:
+        x, y = (rect.x0 + rect.x1) / 2, (rect.y0 + rect.y1) / 2
+        around = [w[4] for w in words if w[0] <= x <= w[2] and w[1] <= y <= w[3]]
+        return bool(around) and all(text.lower() in w.lower() and not whole.search(w) for w in around)
+
+    return [rect for rect in rects if not inside_longer_word(rect)]
 
 
 def _save_without_originals(doc, output_path: Path) -> None:

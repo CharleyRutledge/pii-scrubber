@@ -232,3 +232,46 @@ def test_pdf_images_are_never_skipped_when_the_reader_is_missing(tmp_path, monke
         redact_file(src, use_ner=False)
     assert not (tmp_path / "scan_redacted.pdf").exists()
     redact_file(src, use_ner=False, ocr=False)
+
+
+def _pdf(path, *pages):
+    import pymupdf
+
+    with pymupdf.open() as doc:
+        for lines in pages:
+            doc.new_page().insert_text((72, 72), lines)
+        doc.save(path)
+
+
+def _entity_scrub(*entities):
+    from pii_scrubber.core import ScrubResult
+    from pii_scrubber.entities import EntityMatch
+
+    def fake(text, **_):
+        found = [EntityMatch(label, t, text.index(t), text.index(t) + len(t), source="ner")
+                 for label, t in entities if t in text]
+        return ScrubResult(text=text, entities=found)
+
+    return fake
+
+
+def test_pdf_short_match_leaves_longer_words_alone(tmp_path, monkeypatch):
+    import pymupdf
+
+    monkeypatch.setattr("pii_scrubber.redact.scrub", _entity_scrub(("LOCATION", "US")))
+    src = tmp_path / "us.pdf"
+    _pdf(src, ["Data usage in the US, and customer use.", "Contact us (US)"])
+    with pymupdf.open(redact_file(src)) as doc:
+        text = doc[0].get_text()
+    assert "US" not in text
+    assert "usage" in text and "customer use" in text and "Contact us" in text
+
+
+def test_pdf_name_found_once_is_removed_everywhere(tmp_path, monkeypatch):
+    import pymupdf
+
+    monkeypatch.setattr("pii_scrubber.redact.scrub", _entity_scrub(("PERSON", "LAURA BENNETT\nNov 2")))
+    src = tmp_path / "names.pdf"
+    _pdf(src, ["Transfer to LAURA BENNETT", "To: LAURA BENNETT", "Nov 2"], ["Transfer from Laura Bennett"])
+    with pymupdf.open(redact_file(src)) as doc:
+        assert not any("bennett" in page.get_text().lower() for page in doc)

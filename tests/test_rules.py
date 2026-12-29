@@ -233,3 +233,13 @@ def test_international_phone_wrapped_onto_the_next_line(number):
 def test_complete_international_phone_leaves_the_next_line_alone(next_line):
     result = scrub(f"+353 85 555 0142\n{next_line}", use_ner=False)
     assert result.text == f"[PHONE]\n{next_line}"
+
+
+@pytest.mark.parametrize("code", ["D02X576", "d02x576", "D6WXY00", "T12 AB34"])
+def test_eircode_with_and_without_a_space(code):
+    assert scrub(f"Cork, {code}.", use_ner=False).text == "Cork, [EIRCODE]."
+
+
+@pytest.mark.parametrize("text", ["D99X576", "Model B12X576", "D02X5761"])
+def test_codes_that_are_not_eircodes_are_kept(text):
+    assert scrub(text, use_ner=False).text == text

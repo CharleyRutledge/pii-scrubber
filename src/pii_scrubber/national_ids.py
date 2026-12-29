@@ -520,8 +520,22 @@ def _tw_id_ok(raw: str) -> bool:
 _IN_AADHAAR = re.compile(r"(?<!\d)\d{12}(?!\d)")
 
 
+def _dihedral_multiply(a: int, b: int) -> int:
+    if a < 5:
+        return (a + b) % 5 if b < 5 else 5 + (a + b) % 5
+    return 5 + (a - b) % 5 if b < 5 else (a - b) % 5
+
+
 def _in_aadhaar_ok(raw: str) -> bool:
-    return _luhn_ok(raw)
+    """Verhoeff checksum, over the digits from right to left."""
+    substitution = (1, 5, 7, 6, 2, 8, 3, 0, 9, 4)
+    check = 0
+    for position, ch in enumerate(reversed(raw)):
+        digit = int(ch)
+        for _ in range(position % 8):
+            digit = substitution[digit]
+        check = _dihedral_multiply(check, digit)
+    return check == 0
 
 
 _CL_RUT = re.compile(r"(?<!\d)\d{1,3}(?:\.?\d{3}){1,2}-[0-9Kk](?!\d)")

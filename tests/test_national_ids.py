@@ -297,6 +297,10 @@ def test_indian_aadhaar_valid_checksum():
     assert "IN_AADHAAR" in _labels(f"Aadhaar: {valid_aadhaar}")
 
 
+def test_indian_aadhaar_invalid_checksum_rejected():
+    assert "IN_AADHAAR" not in _labels("Aadhaar: 491417776312")
+
+
 def test_chilean_rut_valid_checksum_with_dotted_grouping():
     from faker import Faker
 

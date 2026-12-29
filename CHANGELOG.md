@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 - 2026-12-29
+
+- **Security: redacted PDFs no longer contain the original images.** Text in a scan was blacked out on the page, but the unredacted image was still stored inside the file and could be extracted. **Redact scanned PDFs, and PDFs with images, again if you shared a copy made with an earlier version.** The new files are also much smaller.
+- **Smaller install:** about 430 MB instead of 730 MB with the install script. The part that reads images is downloaded the first time a file needs it, and works offline after that. If it can't be downloaded, you get an error and no file, never a file with its images unchecked.
+- **From Python,** image reading is now an extra: `pip install "pii-scrubber[ocr]"`. Without it, images raise `OcrUnavailable`.
+- **Faster:** a logo repeated on every page of a PDF is read once.
+
 ## 0.4.1 - 2026-12-29
 
 - **International phone numbers** starting with `+` or `00` and a country code are now removed, in any grouping, including when they wrap onto a second line.

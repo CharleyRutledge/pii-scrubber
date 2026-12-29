@@ -42,6 +42,7 @@ See [the docs](https://charleyrutledge.github.io/pii-scrubber/) for more.
 **Already have Python 3.10+?** `pip install pii-scrubber` works too. The first run then
 downloads a small language model once (about 12 MB); after that it works offline. If the
 download isn't possible, it still removes emails, phone numbers and IDs, and tells you.
+The first image or scanned PDF also downloads the part that reads images (about 300 MB on disk).
 
 **Works with:** PDF, Word (.docx), text, Markdown, HTML, CSV, JSON, and images
 (PNG, JPG, WEBP, BMP, TIFF, GIF), including scanned pages and screenshots.

@@ -18,7 +18,7 @@ param([switch]$Uninstall)
     $bin = Join-Path $root 'bin'
     $exe = Join-Path $bin 'pii-scrubber.exe'
     $uvInstaller = 'https://github.com/astral-sh/uv/releases/latest/download/uv-installer.ps1'
-    $package = if ($env:PII_SCRUBBER_PACKAGE) { $env:PII_SCRUBBER_PACKAGE } else { 'pii-scrubber>=0.3' }
+    $package = if ($env:PII_SCRUBBER_PACKAGE) { $env:PII_SCRUBBER_PACKAGE } else { 'pii-scrubber>=0.5' }
     $model = 'en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl'
 
     foreach ($i in 1..10) {
@@ -68,7 +68,18 @@ param([switch]$Uninstall)
             if (-not (Test-Path $uv)) { throw 'Could not set up the uv package manager.' }
         }
 
-        & $uv tool install --quiet --force --python cpython-3.12-windows-x86_64 --managed-python --with $model $package
+        # The PDF library asks for page-layout models that PII Scrubber never uses, so they are left out.
+        # Image reading is downloaded when first needed. Keep it if this copy already has it.
+        $leaveOut = @('pymupdf-layout', 'pymupdf4llm')
+        $with = @('--with', $model)
+        if (Test-Path (Join-Path $root 'tools\pii-scrubber\Lib\site-packages\rapidocr')) {
+            $with += '--with', 'rapidocr>=3.0', '--with', 'onnxruntime>=1.17'
+        }
+        else { $leaveOut += 'onnxruntime', 'networkx' }
+        $overrides = Join-Path $tmp 'leave-out.txt'
+        $leaveOut | ForEach-Object { "$_ ; sys_platform == 'never'" } | Set-Content $overrides -Encoding ascii
+
+        & $uv tool install --quiet --force --python cpython-3.12-windows-x86_64 --managed-python --overrides $overrides @with $package
         if ($LASTEXITCODE -ne 0) { throw 'Installation failed (details above).' }
 
         $version = & $exe --version

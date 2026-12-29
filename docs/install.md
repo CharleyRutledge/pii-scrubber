@@ -6,8 +6,8 @@ description: Install, update and remove PII Scrubber on macOS, Linux and Windows
 <div class="note" markdown="1">
 What you need
 
-About 1 GB of free disk space. The program uses around 750 MB, mostly for reading text in images and finding names
-without going online. The installer brings its own Python.
+About 500 MB of free disk space. The first time you scrub an image or scanned PDF, it downloads the part that reads
+images, about 300 MB more. The installer brings its own Python.
 </div>
 
 ## macOS, Linux or WSL
@@ -58,7 +58,8 @@ If you already have Python 3.10 or newer, or want to use it from your own code, 
 pip install pii-scrubber
 ```
 
-The first time you open the page, it downloads the language model once, about 12 MB. Update and remove it with pip too.
+The first time you open the page, it downloads the language model once, about 12 MB. To read images from your own code, use
+`pip install "pii-scrubber[ocr]"`. Update and remove it with pip too.
 
 ## If name detection does not start on Windows
 

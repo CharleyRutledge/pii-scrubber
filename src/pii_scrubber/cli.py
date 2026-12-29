@@ -16,6 +16,7 @@ from .diagnostics import (
     open_code_integrity_event_log,
     open_smart_app_control_settings,
 )
+from .ocr import enable_download
 from .open_file import open_with_default_app
 from .redact import redact_file
 
@@ -28,6 +29,7 @@ def main(ctx: click.Context) -> None:
 
     Run with no command to open the drag-and-drop page in your browser.
     """
+    enable_download(lambda: click.echo("Downloading the part that reads images. This happens once...", err=True))
     if ctx.invoked_subcommand is None:
         ctx.invoke(web)
 

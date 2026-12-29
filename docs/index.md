@@ -40,7 +40,7 @@ Then type `pii-scrubber`. You don't need Python or admin rights. See [Install]({
 <div class="card"><h3>Drag files in</h3><p>PDF, Word, text, HTML, CSV, JSON and images, including scans and screenshots.</p></div>
 <div class="card"><h3>Check the result</h3><p>You see what was removed before you download the clean copy.</p></div>
 <div class="card"><h3>Same format back</h3><p>A PDF stays a PDF and a Word file stays a Word file.</p></div>
-<div class="card"><h3>Works offline</h3><p>Once installed, it needs no internet connection and no account.</p></div>
+<div class="card"><h3>Works offline</h3><p>No account needed. After a one-time download for reading images, it needs no internet connection.</p></div>
 </div>
 
 No scrubber catches everything, so always read the result before you share it. See [Limits]({{ site.baseurl }}/limits/).

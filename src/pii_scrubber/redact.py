@@ -37,7 +37,8 @@ def redact_file(
 
     `ocr` (PDF only, on by default) OCRs embedded images (scanned pages,
     photographed IDs, screenshots) and boxes out just the PII found in them.
-    OCR is bundled with the install; pass ocr=False to skip it for speed.
+    Needs the `ocr` extra, and raises OcrUnavailable without it; pass
+    ocr=False to skip images.
 
     `stats`, if given, is filled in with {label: count} of everything redacted.
 
@@ -184,6 +185,7 @@ def _redact_pdf(
             "PDF support requires PyMuPDF. Install with: pip install pii-scrubber[pdf]"
         ) from exc
 
+    image_words: dict[int, list[dict]] = {}
     with fitz.open(str(path)) as doc:
         for page_number, page in enumerate(doc):
             page_text = page.get_text()
@@ -220,11 +222,18 @@ def _redact_pdf(
                     )
 
             if ocr:
-                _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats)
+                _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, image_words, stats)
 
             page.apply_redactions()
 
-        doc.save(str(output_path))
+        _save_without_originals(doc, output_path)
+
+
+def _save_without_originals(doc, output_path: Path) -> None:
+    """Redacting replaces images and text but leaves the originals in the
+    file as unused objects, where they can be extracted. garbage=3 drops them.
+    """
+    doc.save(str(output_path), garbage=3, deflate=True)
 
 
 def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None) -> None:
@@ -233,7 +242,7 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
     the page and redacts via OCR word bounding boxes instead, so PII isn't
     silently missed just because the text layer is broken.
     """
-    from .ocr import ocr_words_with_boxes
+    from .ocr import OcrUnavailable, ocr_words_with_boxes
 
     zoom = 3
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom))
@@ -241,6 +250,8 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
 
     try:
         words = ocr_words_with_boxes(img_bytes)
+    except OcrUnavailable:
+        raise
     except Exception:
         return
     if not words:
@@ -288,12 +299,13 @@ def _redact_page_via_ocr(page, fitz, use_ner, ner_model, ner_labels, stats=None)
             page.add_redact_annot(fitz.Rect(x0, y0, x1, y1), fill=(0, 0, 0))
 
 
-def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats=None) -> None:
+def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, image_words, stats=None) -> None:
     """OCR each image on the page and black out just the words that contain
     PII (not the whole image), mapping OCR pixel boxes onto the page.
+    `image_words` keeps what was read, so a logo on every page is read once.
     """
     from .image_redact import _words_to_text
-    from .ocr import ocr_words_with_boxes
+    from .ocr import OcrUnavailable, ocr_words_with_boxes
 
     for img in page.get_images(full=True):
         xref = img[0]
@@ -302,7 +314,11 @@ def _redact_page_images(doc, page, fitz, use_ner, ner_model, ner_labels, stats=N
             px_w, px_h = info["width"], info["height"]
             if px_w < 40 or px_h < 12:
                 continue
-            words = ocr_words_with_boxes(info["image"])
+            if xref not in image_words:
+                image_words[xref] = ocr_words_with_boxes(info["image"])
+            words = image_words[xref]
+        except OcrUnavailable:
+            raise
         except Exception:  # noqa: S112
             continue
         if not words:

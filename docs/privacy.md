@@ -13,4 +13,5 @@ they are scrubbed, and the results are deleted when you stop the program.
 ## When it uses the internet
 
 - Installing and updating download the program from GitHub and PyPI.
+- The first image, or PDF with images, downloads the part that reads images from PyPI once. Your file is not sent.
 - If you installed with pip, the first run downloads the language model once.

@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
 
+from . import ocr
 from .diagnostics import ensure_ner_ready
 from .extractors import extract_text
 from .image_redact import IMAGE_SUFFIXES
@@ -44,7 +45,7 @@ def safe_name(raw: str) -> str:
     return name[:120]
 
 
-def process_upload(workdir: Path, filename: str, data: bytes, use_ner: bool, ocr: bool) -> dict:
+def process_upload(workdir: Path, filename: str, data: bytes, use_ner: bool, scan_images: bool) -> dict:
     """Redact one uploaded file; returns the JSON-able result for the UI."""
     name = safe_name(filename)
     suffix = Path(name).suffix.lower()
@@ -66,7 +67,7 @@ def process_upload(workdir: Path, filename: str, data: bytes, use_ner: bool, ocr
             ner_note = "Name/place detection isn't available on this machine, so only pattern-based PII (emails, phones, IDs...) was removed."
 
     counts: dict = {}
-    redact_file(src, output_path=out, use_ner=use_ner, ocr=ocr, stats=counts)
+    redact_file(src, output_path=out, use_ner=use_ner, ocr=scan_images, stats=counts)
     src.unlink()
 
     is_image = suffix in IMAGE_SUFFIXES
@@ -123,7 +124,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "forbidden"})
         path = urlparse(self.path).path
         if path == "/api/status":
-            return self._json(200, {"ner_ready": _ner["ready"].is_set(), "ner_ok": _ner["ok"], "max_mb": MAX_UPLOAD_MB})
+            return self._json(200, {"ner_ready": _ner["ready"].is_set(), "ner_ok": _ner["ok"], "ocr_downloading": ocr.downloading(), "max_mb": MAX_UPLOAD_MB})
         if path == "/":
             page = PAGE.replace("__SUPPORTED__", ", ".join(SUPPORTED)).replace("__MAX_MB__", str(MAX_UPLOAD_MB))
             return self._send(200, page.encode(), "text/html; charset=utf-8")
@@ -159,7 +160,7 @@ class _Handler(BaseHTTPRequestHandler):
             result = process_upload(
                 self.workdir, filename, data,
                 use_ner=self.headers.get("X-Use-Ner", "1") == "1",
-                ocr=self.headers.get("X-Ocr", "1") == "1",
+                scan_images=self.headers.get("X-Ocr", "1") == "1",
             )
         except Exception as exc:
             return self._json(422, {"error": str(exc)})
@@ -302,13 +303,17 @@ async function one(f){
   const item=el('div',{class:'item'},el('div',{class:'row'},title,status),body);
   list.prepend(item);
   status.append(el('span',{class:'spin'}),'Scrubbing… (big images can take a minute)');
+  let timer;
   try{
     let payload=f, fitNote='', sendName=f.name;
     if(f.size>MAX){
       if(!IMG.test(f.name))throw new Error('This file is over the '+(MAX/1048576|0)+' MB limit and can\u2019t be auto-shrunk.');
       status.lastChild.textContent='Shrinking to fit…'; const r2=await fitImage(f); payload=r2.blob; fitNote=r2.note; sendName=r2.name;
     }
+    const say=status.lastChild.textContent;
+    timer=setInterval(async()=>{try{const s=await (await fetch('/api/status')).json();status.lastChild.textContent=s.ocr_downloading?'Downloading the part that reads images (first time only)…':say}catch(e){}},1500);
     const r=await fetch('/api/redact',{method:'POST',body:payload,headers:{'X-Filename':encodeURIComponent(sendName),'X-Use-Ner':$('#ner').checked?'1':'0','X-Ocr':$('#ocr').checked?'1':'0'}});
+    clearInterval(timer);
     const j=await r.json(); if(!r.ok) throw new Error(j.error||'Something went wrong');
     status.textContent='Done'; title.textContent=f.name;
     const url='/files/'+j.id;
@@ -319,7 +324,7 @@ async function one(f){
     for(const n of [fitNote,j.note])if(n)body.append(el('div',{class:'warn',text:n}));
     if(j.is_image)body.append(el('img',{class:'prev',src:url,alt:'Redacted preview of '+j.name}));
     else if(j.preview)body.append(el('details',{open:''},el('summary',{text:'Preview of redacted text'}),el('pre',{text:j.preview})));
-  }catch(e){status.className='status err';status.textContent='Failed: '+e.message}
+  }catch(e){clearInterval(timer);status.className='status err';status.textContent='Failed: '+e.message}
 }
 </script></body></html>
 """

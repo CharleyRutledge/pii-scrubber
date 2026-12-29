@@ -12,7 +12,7 @@ set -eu
 ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/pii-scrubber"
 BIN="$HOME/.local/bin"
 UV_INSTALLER="https://github.com/astral-sh/uv/releases/latest/download/uv-installer.sh"
-PACKAGE="${PII_SCRUBBER_PACKAGE:-pii-scrubber>=0.3}"
+PACKAGE="${PII_SCRUBBER_PACKAGE:-pii-scrubber>=0.5}"
 MODEL="en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
 
 say() { printf '%s\n' "$*"; }
@@ -87,7 +87,19 @@ install() {
         UV="$TMP/uv/uv"
     fi
 
-    "$UV" tool install --quiet --force --python 3.12 --managed-python --with "$MODEL" "$PACKAGE" ||
+    # The PDF library asks for page-layout models that PII Scrubber never uses, so they are left out.
+    never='; sys_platform == "never"'
+    printf '%s\n' "pymupdf-layout $never" "pymupdf4llm $never" >"$TMP/leave-out.txt"
+
+    # Image reading is downloaded when first needed. Keep it if this copy already has it.
+    set -- --with "$MODEL"
+    if ls -d "$ROOT"/tools/pii-scrubber/lib/python*/site-packages/rapidocr >/dev/null 2>&1; then
+        set -- "$@" --with "rapidocr>=3.0" --with "onnxruntime>=1.17"
+    else
+        printf '%s\n' "onnxruntime $never" "networkx $never" >>"$TMP/leave-out.txt"
+    fi
+
+    "$UV" tool install --quiet --force --python 3.12 --managed-python --overrides "$TMP/leave-out.txt" "$@" "$PACKAGE" ||
         fail "installation failed (details above)."
 
     version=$("$BIN/pii-scrubber" --version) || fail "PII Scrubber was installed but does not start."

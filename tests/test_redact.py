@@ -168,3 +168,67 @@ def test_pdf_phone_wrapped_across_lines_is_removed(tmp_path):
         text = doc[0].get_text()
     assert "353" not in text and "555" not in text and "0142" not in text
     assert "about 85 items" in text
+
+
+def _pdf_with_image(path, pages=1):
+    from io import BytesIO
+
+    import pymupdf
+    from PIL import Image
+
+    buf = BytesIO()
+    Image.effect_noise((400, 100), 90).convert("RGB").save(buf, "PNG")
+    with pymupdf.open() as doc:
+        xref = 0
+        for _ in range(pages):
+            xref = doc.new_page().insert_image((50, 50, 450, 150), stream=buf.getvalue(), xref=xref)
+        doc.save(path)
+
+
+def _fake_words(*_):
+    return [{"text": "a@example.com", "left": 10, "top": 10, "width": 300, "height": 60,
+             "block_num": 1, "line_num": 1}]
+
+
+def test_pdf_does_not_keep_the_original_image(tmp_path, monkeypatch):
+    import pymupdf
+
+    monkeypatch.setattr("pii_scrubber.ocr.ocr_words_with_boxes", _fake_words)
+    src = tmp_path / "scan.pdf"
+    _pdf_with_image(src)
+    dest = redact_file(src, use_ner=False)
+    with pymupdf.open(dest) as doc:
+        images = [x for x in range(1, doc.xref_length()) if doc.xref_get_key(x, "Subtype")[1] == "/Image"]
+        used = [i[0] for i in doc[0].get_images()]
+        assert images == used
+        pix = pymupdf.Pixmap(doc, used[0])
+        assert {pix.pixel(x, y) for x in range(12, 308) for y in range(12, 68)} == {(255, 255, 255)}
+
+
+def test_image_repeated_on_every_page_is_read_once_and_redacted_everywhere(tmp_path, monkeypatch):
+    import pymupdf
+
+    calls = []
+    monkeypatch.setattr("pii_scrubber.ocr.ocr_words_with_boxes", lambda b: calls.append(1) or _fake_words())
+    src = tmp_path / "logo.pdf"
+    _pdf_with_image(src, pages=3)
+    dest = redact_file(src, use_ner=False)
+    assert len(calls) == 1
+    with pymupdf.open(dest) as doc:
+        for page in doc:
+            assert page.get_pixmap().pixel(150, 90) == (0, 0, 0)
+
+
+def test_pdf_images_are_never_skipped_when_the_reader_is_missing(tmp_path, monkeypatch):
+    from pii_scrubber.ocr import OcrUnavailable
+
+    def missing(_):
+        raise OcrUnavailable("missing")
+
+    monkeypatch.setattr("pii_scrubber.ocr.ocr_words_with_boxes", missing)
+    src = tmp_path / "scan.pdf"
+    _pdf_with_image(src)
+    with pytest.raises(OcrUnavailable):
+        redact_file(src, use_ner=False)
+    assert not (tmp_path / "scan_redacted.pdf").exists()
+    redact_file(src, use_ner=False, ocr=False)

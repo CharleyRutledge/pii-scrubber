@@ -33,6 +33,21 @@ jobs:
       - name: Update
         run: pii-scrubber update
 
+      - name: Keep one copy, and refuse to change it while open
+        run: |
+          root="$HOME/.local/share/pii-scrubber"
+          test "$(ls "$root/tools" | grep -vc '^\.')" -eq 1
+          test "$(ls -d "$root"/python/cpython-3.12.*/ | wc -l)" -eq 1
+          test -z "$(ls -d "$root"/tmp.* 2>/dev/null)"
+          pii-scrubber web --no-browser --port 9123 &
+          sleep 8
+          pii-scrubber web --no-browser --port 9123 | grep "already running"
+          if bash < install.sh; then echo "Installed over an open copy"; exit 1; fi
+          curl -fsS http://127.0.0.1:9123/api/status
+          kill $!
+          sleep 2
+          bash < install.sh
+
       - name: Scrub a sample
         run: |
           pii-scrubber doctor
@@ -81,6 +96,24 @@ jobs:
           }
           if (-not $cfg -or $cfg.LastWriteTimeUtc -le $before -or $busy) { throw 'The update did not finish' }
           & $exe --version
+
+      - name: Keep one copy, and refuse to change it while open
+        run: |
+          $root = "$env:LOCALAPPDATA\pii-scrubber"
+          if (@(Get-ChildItem "$root\tools" -Directory).Count -ne 1) { throw 'More than one copy' }
+          if (Test-Path "$root\tmp-*") { throw 'Temporary files were left behind' }
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -like '*pii-scrubber*' }
+          if (@($path).Count -ne 1) { throw 'PATH has more than one entry' }
+          Start-Process pii-scrubber -ArgumentList 'web', '--no-browser', '--port', '9123'
+          Start-Sleep 10
+          $second = (pii-scrubber web --no-browser --port 9123) -join ' '
+          if ($second -notlike '*already running*') { throw "Started twice: $second" }
+          $refused = $false
+          try { Get-Content -Raw install.ps1 | Invoke-Expression } catch { $refused = "$_" -like '*is open*' }
+          if (-not $refused) { throw 'Installed over an open copy' }
+          Get-Process | Where-Object { ([string]$_.Path).StartsWith($root) } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep 2
+          Get-Content -Raw install.ps1 | Invoke-Expression
 
       - name: Scrub a sample
         run: |

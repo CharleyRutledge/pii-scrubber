@@ -193,11 +193,19 @@ def doctor() -> None:
         open_code_integrity_event_log()
 
 
+def _refuse_while_open() -> None:
+    from .web import already_running
+
+    if already_running():
+        raise click.ClickException("PII Scrubber is open. Press Ctrl+C in its terminal, then try again.")
+
+
 @main.command()
 def update() -> None:
     """Get the newest version."""
     if not selfmanage.installed_by_script():
         raise click.ClickException("This copy was installed with pip. Run: pip install --upgrade pii-scrubber")
+    _refuse_while_open()
     if sys.platform == "win32":
         click.echo("Updating in a new window.")
     sys.exit(selfmanage.update())
@@ -209,6 +217,7 @@ def uninstall(yes: bool) -> None:
     """Remove PII Scrubber from this computer. Your own files are not touched."""
     if not selfmanage.installed_by_script():
         raise click.ClickException("This copy was installed with pip. Run: pip uninstall pii-scrubber")
+    _refuse_while_open()
     click.echo(f"This deletes {selfmanage.install_root()} and the pii-scrubber command.")
     if not yes:
         click.confirm("Remove PII Scrubber?", abort=True)

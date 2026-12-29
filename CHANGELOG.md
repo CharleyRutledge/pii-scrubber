@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 - 2026-12-29
+
+- **International phone numbers** starting with `+` or `00` and a country code are now removed, in any grouping, including when they wrap onto a second line.
+- **Addresses:** a street address no longer takes ordinary words around it, or half of a nearby phone number, with it.
+- **Overlaps:** when two detections overlap, everything either one found is now removed. Part of the shorter one could be left visible before.
+- **One copy at a time:** starting PII Scrubber twice opens the page that is already running. Updating, reinstalling and removing ask you to close it first, and the installer points out other copies, such as one from pip.
+
 ## 0.4.0 - 2026-12-29
 
 - **One-line installers** for macOS, Linux and Windows that need no existing Python.

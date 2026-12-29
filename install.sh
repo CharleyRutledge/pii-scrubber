@@ -28,7 +28,26 @@ fetch() {
     fi
 }
 
+# True while the program is open. "pii-scrubber update" runs this script itself, so it is ignored.
+is_open() {
+    ps -axww -o command= 2>/dev/null | ROOT="$ROOT" awk '
+        index($0, ENVIRON["ROOT"] "/tools/") && !/ update$/ { found = 1 }
+        END { exit !found }'
+}
+
+other_copies() {
+    old_ifs=$IFS
+    IFS=:
+    for dir in $PATH; do
+        if [ "$dir" != "$BIN" ] && [ -x "$dir/pii-scrubber" ]; then
+            say "Note: there is another copy at $dir/pii-scrubber. To keep only this one, run: pip uninstall pii-scrubber"
+        fi
+    done
+    IFS=$old_ifs
+}
+
 uninstall() {
+    if is_open; then fail "PII Scrubber is open. Press Ctrl+C in its terminal, then try again."; fi
     target=$(readlink "$BIN/pii-scrubber" 2>/dev/null || true)
     case "$target" in
         "$ROOT"/*) rm -f "$BIN/pii-scrubber" ;;
@@ -42,6 +61,8 @@ install() {
         Darwin | Linux) ;;
         *) fail "this script supports macOS and Linux. On Windows, use install.ps1 in PowerShell." ;;
     esac
+
+    if is_open; then fail "PII Scrubber is open. Press Ctrl+C in its terminal, then try again."; fi
 
     mkdir -p "$ROOT" "$BIN"
     TMP=$(mktemp -d "$ROOT/tmp.XXXXXX")
@@ -72,13 +93,10 @@ install() {
     version=$("$BIN/pii-scrubber" --version) || fail "PII Scrubber was installed but does not start."
     say ""
     say "Installed: $version"
+    other_copies
 
     case ":$PATH:" in
         *":$BIN:"*)
-            found=$(command -v pii-scrubber || true)
-            if [ "$found" != "$BIN/pii-scrubber" ]; then
-                say "Note: another copy at $found comes first on your PATH. Remove it to use this one."
-            fi
             say "Start it with:  pii-scrubber"
             ;;
         *)

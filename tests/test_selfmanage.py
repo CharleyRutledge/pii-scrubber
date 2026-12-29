@@ -15,6 +15,11 @@ def test_pip_installs_are_left_to_pip(command, monkeypatch):
     assert "pip" in result.output
 
 
+@pytest.fixture(autouse=True)
+def not_open(monkeypatch):
+    monkeypatch.setattr("pii_scrubber.web.already_running", lambda port=8765: False)
+
+
 @pytest.fixture
 def script_install(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -61,3 +66,12 @@ def test_windows_handover_does_not_pass_on_powershell_7_modules(monkeypatch):
     assert args[0] == "powershell.exe"
     assert "PSMODULEPATH" not in {k.upper() for k in kwargs["env"]}
     assert "PATH" in {k.upper() for k in kwargs["env"]}
+
+
+@pytest.mark.parametrize("args", [["update"], ["uninstall", "--yes"]])
+def test_refuses_to_change_the_program_while_it_is_open(args, script_install, monkeypatch):
+    monkeypatch.setattr("pii_scrubber.web.already_running", lambda port=8765: True)
+    monkeypatch.setattr(selfmanage, args[0], lambda: pytest.fail("should not run"))
+    result = CliRunner().invoke(main, args)
+    assert result.exit_code == 1
+    assert "is open" in result.output

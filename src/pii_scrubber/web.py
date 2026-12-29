@@ -13,6 +13,7 @@ import tempfile
 import threading
 import uuid
 import webbrowser
+from http.client import HTTPConnection, HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlparse
@@ -175,7 +176,25 @@ def make_server(port: int = 8765, prepare: bool = False) -> tuple[ThreadingHTTPS
     return ThreadingHTTPServer(("127.0.0.1", port), handler), workdir
 
 
+def already_running(port: int = 8765) -> bool:
+    """Whether another PII Scrubber is serving this port."""
+    connection = HTTPConnection("127.0.0.1", port, timeout=2)
+    try:
+        connection.request("GET", "/api/status")
+        return (connection.getresponse().getheader("Server") or "").startswith("pii-scrubber")
+    except (OSError, HTTPException):
+        return False
+    finally:
+        connection.close()
+
+
 def serve(port: int = 8765, open_browser: bool = True) -> None:
+    if port and already_running(port):
+        url = f"http://127.0.0.1:{port}/"
+        print(f"PII Scrubber is already running at {url}")
+        if open_browser:
+            webbrowser.open(url)
+        return
     try:
         server, workdir = make_server(port, prepare=True)
     except OSError as exc:
